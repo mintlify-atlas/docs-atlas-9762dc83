@@ -1,0 +1,267 @@
+{
+  "projectType": "saas",
+  "projectName": "Santo Domingo Facturación Electrónica",
+  "projectDescription": "Sistema integral de facturación electrónica peruana que integra con SUNAT para gestión de ventas, compras, inventario y finanzas.",
+  "theme": "maple",
+  "primaryColor": "#ef370f",
+  "lightColor": "#f79d72",
+  "darkColor": "#040404",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentación",
+        "groups": [
+          {
+            "group": "Introducción",
+            "pages": [
+              "introduccion",
+              "inicio-rapido",
+              "arquitectura"
+            ]
+          },
+          {
+            "group": "Instalación",
+            "pages": [
+              "instalacion/requisitos",
+              "instalacion/configuracion",
+              "instalacion/base-datos",
+              "instalacion/certificados-sunat"
+            ]
+          },
+          {
+            "group": "Módulos",
+            "pages": [
+              "modulos/facturacion",
+              "modulos/notas-credito-debito",
+              "modulos/guias-remision",
+              "modulos/cotizaciones",
+              "modulos/compras",
+              "modulos/inventario",
+              "modulos/clientes-proveedores"
+            ]
+          },
+          {
+            "group": "Finanzas",
+            "pages": [
+              "finanzas/cuentas-por-cobrar",
+              "finanzas/cuentas-por-pagar",
+              "finanzas/caja",
+              "finanzas/bancos",
+              "finanzas/metodos-pago",
+              "finanzas/utilidades"
+            ]
+          },
+          {
+            "group": "Integración SUNAT",
+            "pages": [
+              "sunat/autenticacion",
+              "sunat/tipos-documentos",
+              "sunat/facturacion-electronica",
+              "sunat/guias-electronicas",
+              "sunat/resumen-diario",
+              "sunat/comunicacion-baja",
+              "sunat/consulta-cdr"
+            ]
+          },
+          {
+            "group": "Gestión de Usuarios",
+            "pages": [
+              "usuarios/roles-permisos",
+              "usuarios/autenticacion",
+              "usuarios/permisos-caja"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Referencia API",
+        "groups": [
+          {
+            "group": "Autenticación",
+            "pages": [
+              "api/autenticacion/login",
+              "api/autenticacion/logout",
+              "api/autenticacion/refresh"
+            ]
+          },
+          {
+            "group": "Ventas y Facturación",
+            "pages": [
+              "api/ventas/listar",
+              "api/ventas/crear",
+              "api/ventas/actualizar",
+              "api/ventas/anular",
+              "api/ventas/enviar-sunat"
+            ]
+          },
+          {
+            "group": "Notas de Crédito/Débito",
+            "pages": [
+              "api/notas/nota-credito",
+              "api/notas/nota-debito"
+            ]
+          },
+          {
+            "group": "Guías de Remisión",
+            "pages": [
+              "api/guias/remitente",
+              "api/guias/transportista"
+            ]
+          },
+          {
+            "group": "Cotizaciones",
+            "pages": [
+              "api/cotizaciones/listar",
+              "api/cotizaciones/crear",
+              "api/cotizaciones/convertir-venta"
+            ]
+          },
+          {
+            "group": "Compras",
+            "pages": [
+              "api/compras/listar",
+              "api/compras/crear",
+              "api/compras/actualizar"
+            ]
+          },
+          {
+            "group": "Productos e Inventario",
+            "pages": [
+              "api/productos/listar",
+              "api/productos/crear",
+              "api/productos/actualizar",
+              "api/productos/importar-excel",
+              "api/productos/movimientos-stock"
+            ]
+          },
+          {
+            "group": "Clientes y Proveedores",
+            "pages": [
+              "api/clientes/listar",
+              "api/clientes/crear",
+              "api/clientes/buscar-documento",
+              "api/proveedores/listar",
+              "api/proveedores/crear"
+            ]
+          },
+          {
+            "group": "Finanzas",
+            "pages": [
+              "api/finanzas/caja",
+              "api/finanzas/bancos",
+              "api/finanzas/cuentas-cobrar",
+              "api/finanzas/cuentas-pagar",
+              "api/finanzas/metodos-pago"
+            ]
+          },
+          {
+            "group": "Dashboard",
+            "pages": [
+              "api/dashboard/estadisticas",
+              "api/dashboard/reportes"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Guías",
+        "groups": [
+          {
+            "group": "Primeros Pasos",
+            "pages": [
+              "guias/primera-venta",
+              "guias/configurar-empresa",
+              "guias/configurar-series"
+            ]
+          },
+          {
+            "group": "Flujos de Trabajo",
+            "pages": [
+              "guias/flujo-venta-completo",
+              "guias/flujo-compra",
+              "guias/flujo-cotizacion",
+              "guias/emitir-nota-credito",
+              "guias/anular-documento"
+            ]
+          },
+          {
+            "group": "Gestión Financiera",
+            "pages": [
+              "guias/apertura-caja",
+              "guias/cierre-caja",
+              "guias/registro-cobros",
+              "guias/registro-pagos",
+              "guias/conciliacion-bancaria"
+            ]
+          },
+          {
+            "group": "Integración SUNAT",
+            "pages": [
+              "guias/configurar-certificados",
+              "guias/enviar-sunat",
+              "guias/resumen-boletas",
+              "guias/consultar-cdr",
+              "guias/solucionar-errores-sunat"
+            ]
+          },
+          {
+            "group": "Reportes",
+            "pages": [
+              "guias/reportes-ventas",
+              "guias/reportes-compras",
+              "guias/reportes-inventario",
+              "guias/reportes-financieros",
+              "guias/exportar-excel-txt"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Facturación electrónica integrada con SUNAT (facturas, boletas, notas de crédito/débito)",
+    "Guías de remisión electrónicas (remitente y transportista) vía GRE API",
+    "Gestión completa de inventario con movimientos de stock (entradas, salidas, ajustes)",
+    "Sistema de cotizaciones con conversión automática a ventas",
+    "Módulo financiero integral (caja, bancos, cuentas por cobrar/pagar, métodos de pago)",
+    "Gestión de compras con cuentas por pagar y cronogramas de pago",
+    "Dashboard con métricas en tiempo real y análisis de rentabilidad",
+    "Sistema de roles y permisos granulares por módulo",
+    "Generación de PDFs y códigos QR para documentos tributarios",
+    "Exportación de reportes a Excel y formatos TXT para contabilidad",
+    "Resumen diario de boletas y comunicación de baja para anulaciones",
+    "Integración con API de consultas de RUC/DNI",
+    "Importación masiva de productos desde Excel"
+  ],
+  "publicApiSurface": [
+    "POST /api/login - Autenticación de usuarios",
+    "GET /api/public/productos - API pública de productos",
+    "POST /api/ventas - Crear venta/factura",
+    "POST /api/ventas/{id}/enviar-sunat - Enviar documento a SUNAT",
+    "POST /api/notas-credito - Emitir nota de crédito",
+    "POST /api/notas-debito - Emitir nota de débito",
+    "POST /api/guia-remision - Crear guía de remisión",
+    "POST /api/guia-remision-transportista - Crear guía transportista",
+    "GET /api/ventas - Listar ventas",
+    "GET /api/productos - Listar productos",
+    "POST /api/productos - Crear producto",
+    "POST /api/productos/importar-lista - Importar productos desde Excel",
+    "GET /api/clientes - Listar clientes",
+    "POST /api/clientes/buscar-documento - Buscar cliente por RUC/DNI",
+    "POST /api/cotizaciones - Crear cotización",
+    "POST /api/cotizaciones/{id}/convertir - Convertir cotización a venta",
+    "GET /api/compras - Listar compras",
+    "POST /api/compras - Registrar compra",
+    "POST /api/caja/abrir - Apertura de caja",
+    "POST /api/caja/cerrar - Cierre de caja",
+    "GET /api/cuentas-por-cobrar - Listar cuentas por cobrar",
+    "POST /api/cuentas-por-cobrar/{id}/pagar - Registrar cobro",
+    "GET /api/cuentas-por-pagar - Listar cuentas por pagar",
+    "POST /api/cuentas-por-pagar/{id}/pagar - Registrar pago",
+    "GET /api/dashboard/stats - Estadísticas del dashboard",
+    "GET /api/ventas/exportar-excel - Exportar ventas a Excel",
+    "GET /api/ventas/reporte-rvta - Reporte de ventas formato RVTA",
+    "POST /api/resumen-diario - Enviar resumen diario de boletas",
+    "POST /api/comunicacion-baja - Comunicar baja de documentos"
+  ]
+}
