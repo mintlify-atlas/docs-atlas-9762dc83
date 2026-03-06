@@ -1,0 +1,142 @@
+---
+title: 'Listar Compras'
+api: 'GET /api/compras'
+---
+
+Obtiene el listado completo de compras registradas de la empresa, incluyendo información del proveedor y usuario que registró la compra.
+
+## Autenticación
+
+Requiere token Bearer y permiso `compras.view`.
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  Token de autenticación Bearer
+</ParamField>
+
+## Respuesta Exitosa
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Listado de compras ordenadas por ID descendente
+  
+  <Expandable title="Estructura de compra">
+    <ResponseField name="id_compra" type="integer">
+      ID único de la compra
+    </ResponseField>
+    
+    <ResponseField name="documento" type="string">
+      Documento formateado: `{serie}-{numero}` con 8 dígitos (ej: `F001-00000045`)
+    </ResponseField>
+    
+    <ResponseField name="serie" type="string">
+      Serie del comprobante del proveedor
+    </ResponseField>
+    
+    <ResponseField name="numero" type="integer">
+      Número del comprobante del proveedor
+    </ResponseField>
+    
+    <ResponseField name="fecha_emision" type="string">
+      Fecha de emisión del comprobante (formato: YYYY-MM-DD)
+    </ResponseField>
+    
+    <ResponseField name="fecha_vencimiento" type="string">
+      Fecha de vencimiento de pago (formato: YYYY-MM-DD, null si es al contado)
+    </ResponseField>
+    
+    <ResponseField name="proveedor" type="object">
+      Información del proveedor
+      <Expandable title="Campos del proveedor">
+        <ResponseField name="proveedor_id" type="integer">
+          ID del proveedor
+        </ResponseField>
+        <ResponseField name="ruc" type="string">
+          RUC del proveedor
+        </ResponseField>
+        <ResponseField name="razon_social" type="string">
+          Razón social del proveedor
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    
+    <ResponseField name="tipo_pago" type="string">
+      Forma de pago: `Contado` o `Crédito`
+    </ResponseField>
+    
+    <ResponseField name="id_tipo_pago" type="integer">
+      ID del tipo de pago: `1` (Contado) o `2` (Crédito)
+    </ResponseField>
+    
+    <ResponseField name="moneda" type="string">
+      Moneda: `PEN` (Soles) o `USD` (Dólares)
+    </ResponseField>
+    
+    <ResponseField name="total" type="string">
+      Total de la compra formateado con 2 decimales
+    </ResponseField>
+    
+    <ResponseField name="estado" type="string">
+      Estado: `1` (Activo) o `0` (Anulado)
+    </ResponseField>
+    
+    <ResponseField name="estado_nombre" type="string">
+      Estado legible: `Activo` o `Anulado`
+    </ResponseField>
+    
+    <ResponseField name="usuario" type="string">
+      Nombre del usuario que registró la compra
+    </ResponseField>
+    
+    <ResponseField name="created_at" type="string">
+      Fecha y hora de registro (formato: YYYY-MM-DD HH:mm:ss)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_compra": 87,
+      "documento": "F001-00000087",
+      "serie": "F001",
+      "numero": 87,
+      "fecha_emision": "2026-03-05",
+      "fecha_vencimiento": "2026-04-05",
+      "proveedor": {
+        "proveedor_id": 12,
+        "ruc": "20456789012",
+        "razon_social": "DISTRIBUIDORA MAYORISTA SAC"
+      },
+      "tipo_pago": "Crédito",
+      "id_tipo_pago": 2,
+      "moneda": "PEN",
+      "total": "15,480.00",
+      "estado": "1",
+      "estado_nombre": "Activo",
+      "usuario": "Carlos Mendoza",
+      "created_at": "2026-03-05 14:30:25"
+    }
+  ]
+}
+```
+
+## Códigos de Error
+
+<ResponseField name="500" type="error">
+  Error interno del servidor al obtener compras
+</ResponseField>
+
+## Notas de Implementación
+
+- Las compras se filtran automáticamente por `id_empresa` del usuario autenticado
+- El listado incluye relaciones eager-loaded con `proveedor` y `usuario` para evitar consultas N+1
+- Para ver el detalle completo de una compra (productos, cuotas, empresas asociadas), usa `GET /api/compras/{id}`

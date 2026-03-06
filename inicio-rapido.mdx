@@ -1,0 +1,329 @@
+---
+title: Inicio Rápido
+description: Configuración inicial y primer arranque del sistema de facturación electrónica
+---
+
+## Requisitos Previos
+
+Antes de comenzar, asegúrate de tener instalado:
+
+- PHP 8.2 o superior
+- Composer
+- Node.js 18+ y npm
+- MySQL 8.0+
+- Git
+
+## Instalación Rápida
+
+<Steps>
+  <Step title="Clonar el repositorio">
+    ```bash
+    git clone <url-del-repositorio>
+    cd facturacion-santo-domingo
+    ```
+  </Step>
+
+  <Step title="Ejecutar setup automatizado">
+    El proyecto incluye un script composer que automatiza toda la configuración inicial:
+
+    ```bash
+    composer setup
+    ```
+
+    Este comando ejecuta automáticamente:
+    - `composer install` - Instala dependencias PHP
+    - Copia `.env.example` a `.env` (si no existe)
+    - `php artisan key:generate` - Genera la clave de aplicación
+    - `php artisan migrate --force` - Ejecuta migraciones de base de datos
+    - `npm install` - Instala dependencias JavaScript
+    - `npm run build` - Compila assets frontend
+
+    <Note>
+    Antes de ejecutar `composer setup`, asegúrate de configurar la conexión a la base de datos en el archivo `.env`
+    </Note>
+  </Step>
+
+  <Step title="Configurar base de datos">
+    Edita el archivo `.env` y configura tu conexión MySQL:
+
+    ```bash .env
+    DB_CONNECTION=mysql
+    DB_HOST=127.0.0.1
+    DB_PORT=3306
+    DB_DATABASE=factura_santoD
+    DB_USERNAME=root
+    DB_PASSWORD=tu_password
+    ```
+
+    <Warning>
+    El sistema usa MySQL por defecto. Asegúrate de crear la base de datos `factura_santoD` antes de ejecutar las migraciones.
+    </Warning>
+  </Step>
+
+  <Step title="Ejecutar migraciones y seeders">
+    Si ya ejecutaste `composer setup`, las migraciones ya están aplicadas. Si necesitas ejecutarlas manualmente:
+
+    ```bash
+    php artisan migrate
+    php artisan db:seed
+    ```
+
+    Los seeders incluyen:
+    - **DenominacionesBilletesSeeder**: Denominaciones de billetes peruanos (S/200, S/100, S/50, etc.)
+    - **UtilidadesSeeder**: Datos de prueba para reportes de utilidades
+  </Step>
+
+  <Step title="Iniciar entorno de desarrollo">
+    Para desarrollo, usa el comando que inicia todos los servicios necesarios:
+
+    ```bash
+    composer dev
+    ```
+
+    Este comando inicia simultáneamente:
+    - **Servidor Laravel** (`php artisan serve`) en http://localhost:8000
+    - **Worker de cola** (`php artisan queue:listen`) para operaciones asíncronas SUNAT
+    - **Laravel Pail** (`php artisan pail`) para logs en tiempo real
+    - **Vite HMR** (`npm run dev`) para recarga en caliente del frontend
+
+    <Info>
+    El worker de cola es **obligatorio** para las operaciones SUNAT asíncronas como Resumen Diario, Comunicación de Baja y Guías de Remisión (GRE).
+    </Info>
+  </Step>
+</Steps>
+
+## Primer Acceso
+
+<Steps>
+  <Step title="Acceder a la aplicación">
+    Abre tu navegador en:
+    ```
+    http://localhost:8000
+    ```
+  </Step>
+
+  <Step title="Crear usuario administrador">
+    <Note>
+    Por defecto, el sistema no crea un usuario admin. Debes crearlo manualmente usando tinker o crear un seeder personalizado.
+    </Note>
+
+    Usando Laravel Tinker:
+    ```bash
+    php artisan tinker
+    ```
+
+    ```php
+    $user = new App\Models\User();
+    $user->name = 'Administrador';
+    $user->email = 'admin@santodomingo.com';
+    $user->password = bcrypt('password');
+    $user->rol_id = 1; // Rol Admin
+    $user->id_empresa = 1; // Empresa Santo Domingo
+    $user->save();
+    ```
+  </Step>
+
+  <Step title="Configurar empresa">
+    Desde el panel de administración:
+    
+    1. Navega a **Configuración → Empresas**
+    2. Configura los datos de tu empresa:
+       - RUC
+       - Razón Social
+       - Dirección completa con Ubigeo
+       - Credenciales SOL SUNAT (para producción)
+       - Modo: `beta` para pruebas, `production` para operaciones reales
+
+    <Warning>
+    El sistema está configurado para empresa única (`id_empresa = 1`). Todos los usuarios deben tener `id_empresa = 1`.
+    </Warning>
+  </Step>
+
+  <Step title="Subir certificado digital">
+    Sube tu certificado digital (.pem) en:
+    ```
+    storage/app/sunat/certificados/{RUC}-cert.pem
+    ```
+
+    Para pruebas en beta, puedes usar:
+    ```
+    storage/app/sunat/certificados/cert.pem
+    ```
+
+    Ver más detalles en [Certificados SUNAT](/instalacion/certificados-sunat)
+  </Step>
+</Steps>
+
+## Configuración Básica SUNAT
+
+### Credenciales GRE (Guías de Remisión Electrónica)
+
+Edita el archivo `.env`:
+
+```bash .env
+SUNAT_GRE_CLIENT_ID=tu_client_id
+SUNAT_GRE_CLIENT_SECRET=tu_client_secret
+```
+
+<Info>
+Las guías de remisión usan la **API REST GRE** que requiere credenciales OAuth2 separadas de las credenciales SOL.
+</Info>
+
+### Modo Beta vs Producción
+
+Para **pruebas** (modo beta), el sistema usa automáticamente:
+```php
+RUC: 20000000001
+Usuario SOL: MODDATOS
+Clave SOL: moddatos
+```
+
+Estos valores están configurados en `config/sunat.php` y **no necesitas cambiarlos** para pruebas.
+
+## Comandos de Desarrollo
+
+<CodeGroup>
+```bash Full Dev Stack
+# Inicia servidor + queue + logs + vite
+composer dev
+```
+
+```bash Solo Servidor
+# Solo Laravel (sin queue ni vite)
+php artisan serve
+```
+
+```bash Solo Frontend
+# Solo Vite dev server
+npm run dev
+```
+
+```bash Worker de Cola
+# Necesario para SUNAT async
+php artisan queue:listen --tries=1
+```
+
+```bash Logs en Tiempo Real
+# Laravel Pail
+php artisan pail --timeout=0
+```
+</CodeGroup>
+
+## Build de Producción
+
+<Steps>
+  <Step title="Compilar assets">
+    ```bash
+    npm run build
+    ```
+  </Step>
+
+  <Step title="Optimizar autoloader">
+    ```bash
+    composer install --optimize-autoloader --no-dev
+    ```
+  </Step>
+
+  <Step title="Cachear configuración">
+    ```bash
+    php artisan config:cache
+    php artisan route:cache
+    php artisan view:cache
+    ```
+  </Step>
+
+  <Step title="Configurar Queue Worker como servicio">
+    En producción, usa **Supervisor** para mantener el queue worker corriendo:
+
+    ```ini /etc/supervisor/conf.d/laravel-worker.conf
+    [program:laravel-worker]
+    process_name=%(program_name)s_%(process_num)02d
+    command=php /ruta/a/tu/proyecto/artisan queue:work database --sleep=3 --tries=3 --max-time=3600
+    autostart=true
+    autorestart=true
+    stopasgroup=true
+    killasgroup=true
+    user=www-data
+    numprocs=1
+    redirect_stderr=true
+    stdout_logfile=/ruta/a/tu/proyecto/storage/logs/worker.log
+    stopwaitsecs=3600
+    ```
+  </Step>
+</Steps>
+
+## Verificación de Instalación
+
+<Steps>
+  <Step title="Verificar servicios">
+    Asegúrate que todos los servicios estén corriendo:
+    
+    ✅ Servidor Laravel en http://localhost:8000  
+    ✅ Queue worker procesando jobs  
+    ✅ Vite HMR en http://localhost:5173  
+    ✅ Base de datos conectada  
+  </Step>
+
+  <Step title="Probar facturación de prueba">
+    1. Crea un cliente de prueba
+    2. Crea un producto
+    3. Genera una factura en modo **beta**
+    4. Verifica que se genere XML en `storage/app/sunat/xml/20000000001/`
+    5. Envía a SUNAT y verifica CDR en `storage/app/sunat/cdr/20000000001/`
+  </Step>
+</Steps>
+
+## Próximos Pasos
+
+<CardGroup cols={2}>
+  <Card title="Arquitectura" icon="sitemap" href="/arquitectura">
+    Comprende la arquitectura Laravel + React del sistema
+  </Card>
+  <Card title="Configuración" icon="gear" href="/instalacion/configuracion">
+    Configuración detallada de la aplicación
+  </Card>
+  <Card title="Base de Datos" icon="database" href="/instalacion/base-datos">
+    Estructura de la base de datos y migraciones
+  </Card>
+  <Card title="Certificados SUNAT" icon="certificate" href="/instalacion/certificados-sunat">
+    Configurar certificados digitales y credenciales
+  </Card>
+</CardGroup>
+
+## Problemas Comunes
+
+<AccordionGroup>
+  <Accordion title="Error: No se encontró certificado PEM">
+    Asegúrate de tener el certificado en:
+    ```
+    storage/app/sunat/certificados/cert.pem
+    ```
+    O específico de tu empresa:
+    ```
+    storage/app/sunat/certificados/{TU_RUC}-cert.pem
+    ```
+  </Accordion>
+
+  <Accordion title="La cola no procesa jobs">
+    Verifica que el queue worker esté corriendo:
+    ```bash
+    php artisan queue:listen database --tries=1
+    ```
+    O usa `composer dev` que lo inicia automáticamente.
+  </Accordion>
+
+  <Accordion title="Error al crear empresa con id_empresa diferente a 1">
+    Este sistema es **monempresa**. Solo funciona con `id_empresa = 1`. El selector de empresas está deshabilitado.
+  </Accordion>
+
+  <Accordion title="Vite HMR no recarga cambios">
+    Asegúrate que el servidor Vite esté corriendo:
+    ```bash
+    npm run dev
+    ```
+    Y que el archivo `.env` tenga:
+    ```bash
+    APP_URL=http://localhost:8000
+    ```
+  </Accordion>
+</AccordionGroup>

@@ -1,0 +1,206 @@
+---
+title: 'Buscar Cliente por Documento'
+api: 'POST /api/clientes/buscar-documento'
+description: 'Busca un cliente por su número de documento (RUC/DNI) dentro de una empresa específica'
+---
+
+## Autenticación
+
+Este endpoint requiere autenticación mediante token Bearer. No requiere permisos específicos adicionales.
+
+## Uso Principal
+
+Este endpoint es utilizado durante el proceso de ventas o facturación para:
+- Buscar clientes existentes por su documento
+- Validar si un cliente ya está registrado antes de crear uno nuevo
+- Autocompletar datos del cliente en formularios
+
+## Parámetros del Body
+
+<ParamField body="documento" type="string" required>
+  Número de documento a buscar (RUC/DNI)
+</ParamField>
+
+<ParamField body="empresa_id" type="integer" required>
+  ID de la empresa en la que se busca el cliente
+</ParamField>
+
+## Respuesta Exitosa (Cliente Encontrado)
+
+<ResponseField name="success" type="boolean">
+  Siempre `true` cuando el cliente es encontrado
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Datos completos del cliente encontrado
+  
+  <Expandable title="Objeto Cliente">
+    <ResponseField name="id_cliente" type="integer">
+      ID único del cliente
+    </ResponseField>
+    
+    <ResponseField name="documento" type="string">
+      Número de documento
+    </ResponseField>
+    
+    <ResponseField name="tipo_doc" type="string">
+      Tipo de documento: '1' (DNI), '6' (RUC), '4' (otros)
+    </ResponseField>
+    
+    <ResponseField name="datos" type="string">
+      Nombre o razón social
+    </ResponseField>
+    
+    <ResponseField name="direccion" type="string">
+      Dirección principal
+    </ResponseField>
+    
+    <ResponseField name="telefono" type="string">
+      Teléfono principal
+    </ResponseField>
+    
+    <ResponseField name="email" type="string">
+      Correo electrónico
+    </ResponseField>
+    
+    <ResponseField name="ubigeo" type="string">
+      Código de ubigeo
+    </ResponseField>
+    
+    <ResponseField name="departamento" type="string">
+      Departamento
+    </ResponseField>
+    
+    <ResponseField name="provincia" type="string">
+      Provincia
+    </ResponseField>
+    
+    <ResponseField name="distrito" type="string">
+      Distrito
+    </ResponseField>
+    
+    <ResponseField name="empresa" type="object">
+      Información de la empresa asociada
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Solicitud
+
+```bash
+curl -X POST \
+  https://tudominio.com/api/clientes/buscar-documento \
+  -H 'Authorization: Bearer TU_TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "documento": "20612706702",
+    "empresa_id": 1
+  }'
+```
+
+## Ejemplo de Respuesta Exitosa
+
+```json
+{
+  "success": true,
+  "data": {
+    "id_cliente": 1,
+    "documento": "20612706702",
+    "tipo_doc": "6",
+    "datos": "CORPORACION XYZ S.A.C.",
+    "direccion": "Av. Los Pinos 123",
+    "direccion2": "Urb. Los Jardines",
+    "telefono": "01-4567890",
+    "telefono2": "987654321",
+    "email": "contacto@corporacionxyz.com",
+    "foto_url": "/storage/clientes/cliente_1234567890.jpg",
+    "id_empresa": 1,
+    "ubigeo": "150101",
+    "departamento": "Lima",
+    "provincia": "Lima",
+    "distrito": "Lima",
+    "created_at": "2024-01-15T10:30:00.000000Z",
+    "updated_at": "2024-01-15T10:30:00.000000Z",
+    "empresa": {
+      "id_empresa": 1,
+      "comercial": "Santo Domingo",
+      "ruc": "20612706702"
+    }
+  }
+}
+```
+
+## Cliente No Encontrado
+
+Cuando el cliente no existe, se retorna un error 404:
+
+```json
+{
+  "success": false,
+  "message": "Cliente no encontrado"
+}
+```
+
+**Código de estado HTTP:** `404 Not Found`
+
+## Flujo de Uso Recomendado
+
+1. **Usuario ingresa documento** en el formulario de venta/factura
+2. **Frontend llama a este endpoint** con el documento y empresa_id
+3. **Si el cliente existe:**
+   - Autocompletar formulario con datos del cliente
+   - Permitir continuar con la venta
+4. **Si no existe (404):**
+   - Mostrar opción para crear nuevo cliente
+   - O permitir continuar como cliente genérico ("Cliente Varios")
+
+## Integración con Consulta SUNAT
+
+Este endpoint busca en la base de datos local. Para consultar datos de SUNAT (RUC/DNI) y crear automáticamente el cliente, considere:
+
+1. Llamar primero a `/api/clientes/buscar-documento`
+2. Si retorna 404, consultar API de SUNAT/RENIEC
+3. Usar datos de SUNAT para crear cliente con `POST /api/clientes`
+
+## Códigos de Error
+
+<ResponseField name="404" type="object">
+  Cliente no encontrado
+  ```json
+  {
+    "success": false,
+    "message": "Cliente no encontrado"
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="422" type="object">
+  Error de validación
+  ```json
+  {
+    "success": false,
+    "message": "Error de validación",
+    "errors": {
+      "documento": ["El campo documento es obligatorio"],
+      "empresa_id": ["El campo empresa_id es obligatorio"]
+    }
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="500" type="object">
+  Error interno del servidor
+  ```json
+  {
+    "success": false,
+    "message": "Error al buscar cliente",
+    "error": "Mensaje de error específico"
+  }
+  ```
+</ResponseField>
+
+## Notas de Implementación
+
+- La búsqueda es **exacta** (no parcial) sobre el campo `documento`
+- El scope automático por empresa garantiza aislamiento multi-tenant
+- Los clientes se buscan usando `where()->first()`, no `findOrFail()`, para control de errores personalizado

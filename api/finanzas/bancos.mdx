@@ -1,0 +1,379 @@
+---
+title: 'Gestión de Bancos y Cuentas Bancarias'
+api: 'GET /api/bancos'
+description: 'Administra catálogo de bancos y cuentas bancarias de la empresa con movimientos y conciliaciones'
+---
+
+## Autenticación
+
+Los endpoints de bancos requieren autenticación mediante token Bearer y permisos de finanzas.
+
+## Endpoints de Bancos
+
+### Listar Bancos
+
+**GET** `/api/bancos`
+
+Retorna el catálogo de bancos disponibles.
+
+#### Parámetros de Query
+
+<ParamField query="solo_activos" type="boolean" optional>
+  Filtrar solo bancos activos (true/false)
+</ParamField>
+
+<ParamField query="search" type="string" optional>
+  Buscar por nombre o código SUNAT
+</ParamField>
+
+#### Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_banco": 1,
+      "nombre": "Banco de Crédito del Perú",
+      "codigo_sunat": "002",
+      "activo": true
+    },
+    {
+      "id_banco": 2,
+      "nombre": "BBVA Continental",
+      "codigo_sunat": "011",
+      "activo": true
+    },
+    {
+      "id_banco": 3,
+      "nombre": "Interbank",
+      "codigo_sunat": "003",
+      "activo": true
+    }
+  ]
+}
+```
+
+### Crear Banco
+
+**POST** `/api/bancos` - Requiere permiso `finanzas.create`
+
+#### Parámetros del Body
+
+<ParamField body="nombre" type="string" required>
+  Nombre del banco
+</ParamField>
+
+<ParamField body="codigo_sunat" type="string" required>
+  Código de 3 dígitos asignado por SUNAT
+</ParamField>
+
+<ParamField body="activo" type="boolean" optional>
+  Estado del banco (por defecto: true)
+</ParamField>
+
+### Actualizar Banco
+
+**PUT** `/api/bancos/{id}` - Requiere permiso `finanzas.edit`
+
+### Eliminar Banco
+
+**DELETE** `/api/bancos/{id}` - Requiere permiso `finanzas.delete`
+
+No permite eliminar si existen cuentas bancarias asociadas.
+
+## Cuentas Bancarias
+
+### Listar Cuentas Bancarias
+
+**GET** `/api/cuentas-bancarias` - Requiere permiso `banco.view`
+
+Retorna todas las cuentas bancarias de la empresa.
+
+#### Respuesta
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Lista de cuentas bancarias con información del banco
+  
+  <Expandable title="Objeto Cuenta Bancaria">
+    <ResponseField name="id_cuenta" type="integer">
+      ID único de la cuenta
+    </ResponseField>
+    
+    <ResponseField name="id_banco" type="integer">
+      ID del banco
+    </ResponseField>
+    
+    <ResponseField name="numero_cuenta" type="string">
+      Número de cuenta bancaria
+    </ResponseField>
+    
+    <ResponseField name="tipo_cuenta" type="string">
+      Tipo: 'Corriente' o 'Ahorros'
+    </ResponseField>
+    
+    <ResponseField name="moneda" type="string">
+      Moneda: 'PEN', 'USD', 'EUR'
+    </ResponseField>
+    
+    <ResponseField name="saldo_actual" type="decimal">
+      Saldo actual en el sistema
+    </ResponseField>
+    
+    <ResponseField name="saldo_banco" type="decimal">
+      Último saldo reportado por el banco
+    </ResponseField>
+    
+    <ResponseField name="titular" type="string">
+      Nombre del titular de la cuenta
+    </ResponseField>
+    
+    <ResponseField name="cci" type="string">
+      Código de Cuenta Interbancario (17 dígitos)
+    </ResponseField>
+    
+    <ResponseField name="activa" type="boolean">
+      Indica si la cuenta está activa
+    </ResponseField>
+    
+    <ResponseField name="banco" type="object">
+      Información del banco asociado
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_cuenta": 1,
+      "id_banco": 1,
+      "numero_cuenta": "19412345678901",
+      "tipo_cuenta": "Corriente",
+      "moneda": "PEN",
+      "saldo_actual": 15480.50,
+      "saldo_banco": 15480.50,
+      "titular": "SANTO DOMINGO S.A.C.",
+      "cci": "00219400123456789012",
+      "activa": true,
+      "banco": {
+        "id_banco": 1,
+        "nombre": "Banco de Crédito del Perú",
+        "codigo_sunat": "002"
+      }
+    }
+  ]
+}
+```
+
+### Crear Cuenta Bancaria
+
+**POST** `/api/cuentas-bancarias` - Requiere permiso `banco.create`
+
+#### Parámetros del Body
+
+<ParamField body="id_banco" type="integer" required>
+  ID del banco (debe existir en la tabla bancos)
+</ParamField>
+
+<ParamField body="numero_cuenta" type="string" required>
+  Número de cuenta (máximo 50 caracteres, debe ser único)
+</ParamField>
+
+<ParamField body="tipo_cuenta" type="string" required>
+  Tipo de cuenta: 'Corriente' o 'Ahorros'
+</ParamField>
+
+<ParamField body="moneda" type="string" required>
+  Moneda: 'PEN', 'USD', o 'EUR'
+</ParamField>
+
+<ParamField body="saldo_actual" type="decimal" required>
+  Saldo inicial de la cuenta (debe ser mayor o igual a 0)
+</ParamField>
+
+<ParamField body="titular" type="string" required>
+  Nombre del titular de la cuenta (máximo 255 caracteres)
+</ParamField>
+
+<ParamField body="cci" type="string" optional>
+  Código de Cuenta Interbancario (debe tener exactamente 17 dígitos)
+</ParamField>
+
+#### Ejemplo de Solicitud
+
+```bash
+curl -X POST \
+  https://tudominio.com/api/cuentas-bancarias \
+  -H 'Authorization: Bearer TU_TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "id_banco": 1,
+    "numero_cuenta": "19412345678901",
+    "tipo_cuenta": "Corriente",
+    "moneda": "PEN",
+    "saldo_actual": 10000.00,
+    "titular": "SANTO DOMINGO S.A.C.",
+    "cci": "00219400123456789012"
+  }'
+```
+
+### Actualizar Cuenta Bancaria
+
+**PUT** `/api/cuentas-bancarias/{id}` - Requiere permiso `banco.edit`
+
+### Eliminar Cuenta Bancaria
+
+**DELETE** `/api/cuentas-bancarias/{id}` - Requiere permiso `banco.delete`
+
+## Movimientos Bancarios
+
+### Listar Movimientos
+
+**GET** `/api/cuentas-bancarias/{id}/movimientos` - Requiere permiso `banco.view`
+
+Retorna todos los movimientos de la cuenta bancaria ordenados por fecha descendente.
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_movimiento": 1,
+      "tipo": "Deposito",
+      "monto": 5000.00,
+      "fecha_movimiento": "2024-03-05",
+      "referencia": "DEP-001234",
+      "descripcion": "Depósito de clientes",
+      "conciliado": true
+    },
+    {
+      "id_movimiento": 2,
+      "tipo": "Retiro",
+      "monto": 1200.00,
+      "fecha_movimiento": "2024-03-04",
+      "referencia": "RET-005678",
+      "descripcion": "Pago a proveedores",
+      "conciliado": false
+    }
+  ]
+}
+```
+
+### Registrar Movimiento
+
+**POST** `/api/cuentas-bancarias/{id}/movimientos` - Requiere permiso `banco.edit`
+
+Registra un movimiento bancario (depósito, retiro, transferencia, etc.).
+
+#### Parámetros del Body
+
+<ParamField body="tipo" type="string" required>
+  Tipo de movimiento: 'Deposito', 'Retiro', 'Transferencia', 'Comision', 'Interes'
+</ParamField>
+
+<ParamField body="monto" type="decimal" required>
+  Monto del movimiento (debe ser mayor a 0.01)
+</ParamField>
+
+<ParamField body="fecha_movimiento" type="date" required>
+  Fecha del movimiento (formato: Y-m-d)
+</ParamField>
+
+<ParamField body="referencia" type="string" optional>
+  Número de referencia o comprobante (máximo 255 caracteres)
+</ParamField>
+
+<ParamField body="descripcion" type="string" optional>
+  Descripción detallada del movimiento
+</ParamField>
+
+## Conciliación Bancaria
+
+### Listar Conciliaciones
+
+**GET** `/api/cuentas-bancarias/{id}/conciliaciones` - Requiere permiso `banco.view`
+
+Retorna el historial de conciliaciones bancarias.
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_conciliacion": 1,
+      "fecha_conciliacion": "2024-03-01",
+      "saldo_empresa": 15480.50,
+      "saldo_banco": 15480.50,
+      "diferencia": 0.00,
+      "estado": "Conciliada",
+      "observaciones": null
+    },
+    {
+      "id_conciliacion": 2,
+      "fecha_conciliacion": "2024-02-28",
+      "saldo_empresa": 12350.00,
+      "saldo_banco": 12400.00,
+      "diferencia": 50.00,
+      "estado": "Diferencia",
+      "observaciones": "Cheque no cobrado aún"
+    }
+  ]
+}
+```
+
+### Registrar Conciliación
+
+**POST** `/api/cuentas-bancarias/{id}/conciliaciones` - Requiere permiso `banco.edit`
+
+Registra una conciliación bancaria comparando saldo del sistema con saldo del banco.
+
+#### Parámetros del Body
+
+<ParamField body="saldo_banco" type="decimal" required>
+  Saldo reportado por el banco
+</ParamField>
+
+<ParamField body="observaciones" type="string" optional>
+  Observaciones sobre diferencias encontradas
+</ParamField>
+
+El sistema automáticamente:
+- Obtiene el `saldo_empresa` actual de la cuenta
+- Calcula la `diferencia` = saldo_banco - saldo_empresa
+- Asigna `estado` = 'Conciliada' si diferencia = 0, sino 'Diferencia'
+
+## Tipos de Movimiento Bancario
+
+- **Deposito** - Ingreso de dinero a la cuenta
+- **Retiro** - Salida de dinero de la cuenta
+- **Transferencia** - Transferencia hacia otra cuenta
+- **Comision** - Comisiones bancarias cobradas
+- **Interes** - Intereses generados por la cuenta
+
+## Códigos de Error
+
+<ResponseField name="404" type="object">
+  Cuenta bancaria no encontrada
+  ```json
+  {
+    "success": false,
+    "message": "Cuenta bancaria no encontrada"
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="409" type="object">
+  No se puede eliminar banco con cuentas asociadas
+  ```json
+  {
+    "success": false,
+    "message": "No se puede eliminar el banco porque tiene cuentas bancarias asociadas."
+  }
+  ```
+</ResponseField>

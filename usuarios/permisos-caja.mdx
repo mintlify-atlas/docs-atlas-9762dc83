@@ -1,0 +1,540 @@
+---
+title: 'Permisos de Caja'
+description: 'Sistema de permisos específicos por usuario para operaciones de caja'
+icon: 'cash-register'
+---
+
+## Descripción General
+
+Los permisos de caja son **por usuario** (no basados en roles) y controlan operaciones críticas del módulo de cajas:
+
+- Apertura de caja
+- Cierre de caja
+- Autorización de cierres
+- Rechazo de cierres
+- Registro de movimientos
+- Visualización de reportes
+
+<Warning>
+Estos permisos son **independientes** del sistema de roles. Un usuario puede tener `caja.view` en su rol pero sin permisos específicos de caja no podrá realizar operaciones.
+</Warning>
+
+## Tabla de Permisos de Caja
+
+```sql database/migrations/2026_03_04_000009_create_permisos_caja_table.php
+CREATE TABLE permisos_caja (
+  id_permiso BIGINT PRIMARY KEY AUTO_INCREMENT,
+  id_usuario BIGINT NOT NULL,
+  id_empresa INT NOT NULL,
+  puede_abrir_caja BOOLEAN DEFAULT 0,
+  puede_cerrar_caja BOOLEAN DEFAULT 0,
+  puede_autorizar_cierre BOOLEAN DEFAULT 0,
+  puede_rechazar_cierre BOOLEAN DEFAULT 0,
+  puede_registrar_movimientos BOOLEAN DEFAULT 0,
+  puede_ver_reportes BOOLEAN DEFAULT 0,
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+  
+  FOREIGN KEY (id_usuario) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (id_empresa) REFERENCES empresas(id_empresa) ON DELETE CASCADE,
+  UNIQUE (id_usuario, id_empresa)
+);
+```
+
+<Info>
+Cada usuario tiene **un único registro** por empresa. El constraint `UNIQUE (id_usuario, id_empresa)` previene duplicados.
+</Info>
+
+## Permisos Disponibles
+
+### puede_abrir_caja
+
+Permite al usuario abrir una caja para iniciar operaciones del día:
+
+<CodeGroup>
+```bash Endpoint
+POST /api/cajas/{id}/abrir
+```
+
+```json Request
+{
+  "monto_inicial": 500.00,
+  "observaciones": "Apertura turno mañana",
+  "billetes": {
+    "b200": 2,    // 2 billetes de S/ 200
+    "b100": 1,    // 1 billete de S/ 100
+    "m5": 0,
+    "m2": 0,
+    "m1": 0
+  }
+}
+```
+</CodeGroup>
+
+### puede_cerrar_caja
+
+Permite al usuario solicitar el cierre de caja al finalizar el turno:
+
+<CodeGroup>
+```bash Endpoint
+PUT /api/cajas/{id}/cierre
+```
+
+```json Request
+{
+  "billetes_cierre": {
+    "b200": 5,
+    "b100": 3,
+    "b50": 8,
+    "b20": 12,
+    "b10": 20,
+    "m5": 10,
+    "m2": 15,
+    "m1": 25,
+    "m050": 30,
+    "m020": 40,
+    "m010": 50
+  },
+  "observaciones_cierre": "Turno tarde completado sin novedades"
+}
+```
+</CodeGroup>
+
+<Info>
+El cierre queda en estado **PENDIENTE** hasta que un supervisor con `puede_autorizar_cierre` lo autorice.
+</Info>
+
+### puede_autorizar_cierre
+
+Permite autorizar cierres solicitados por otros usuarios (rol de supervisor):
+
+<CodeGroup>
+```bash Endpoint
+POST /api/cajas/{id}/autorizar
+```
+
+```json Request
+{
+  "observaciones_autorizacion": "Cierre autorizado, cuadra correctamente"
+}
+```
+</CodeGroup>
+
+### puede_rechazar_cierre
+
+Permite rechazar cierres con inconsistencias:
+
+<CodeGroup>
+```bash Endpoint
+POST /api/cajas/{id}/rechazar
+```
+
+```json Request
+{
+  "motivo_rechazo": "Diferencia de S/ 50.00, revisar arqueo de billetes"
+}
+```
+</CodeGroup>
+
+### puede_registrar_movimientos
+
+Permite registrar movimientos de efectivo (ingresos/egresos):
+
+<CodeGroup>
+```bash Endpoint
+POST /api/cajas/{id}/movimientos
+```
+
+```json Ingreso
+{
+  "tipo": "INGRESO",
+  "concepto": "Pago proveedor recibido",
+  "monto": 350.00,
+  "metodo_pago_id": 1,
+  "referencia": "OP-2024-00123",
+  "observaciones": "Transferencia de cliente XYZ"
+}
+```
+
+```json Egreso
+{
+  "tipo": "EGRESO",
+  "concepto": "Compra de suministros",
+  "monto": 125.50,
+  "metodo_pago_id": 1,
+  "referencia": "FC-2024-00456",
+  "observaciones": "Papelería oficina"
+}
+```
+</CodeGroup>
+
+### puede_ver_reportes
+
+Permite acceder a reportes detallados de caja:
+
+- Resumen de operaciones
+- Ventas por método de pago
+- Auditoría de movimientos
+- Arqueo de caja
+
+<CodeGroup>
+```bash Resumen
+GET /api/cajas/{id}/resumen
+```
+
+```bash Ventas por método
+GET /api/cajas/{id}/ventas-por-metodo
+```
+
+```bash Auditoría
+GET /api/cajas/{id}/auditoria
+```
+
+```bash Arqueo
+GET /api/cajas/{id}/arqueo
+```
+</CodeGroup>
+
+## API de Gestión
+
+### Obtener Permisos de un Usuario
+
+```bash
+GET /api/cajas/permisos/{usuario_id}
+```
+
+<ParamField path="usuario_id" type="integer" required>
+  ID del usuario
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://tu-dominio.com/api/cajas/permisos/5" \
+  -H "Authorization: Bearer {token}"
+```
+
+```json Respuesta
+{
+  "success": true,
+  "data": {
+    "id_permiso": 12,
+    "id_usuario": 5,
+    "id_empresa": 1,
+    "puede_abrir_caja": true,
+    "puede_cerrar_caja": true,
+    "puede_autorizar_cierre": false,
+    "puede_rechazar_cierre": false,
+    "puede_registrar_movimientos": true,
+    "puede_ver_reportes": true,
+    "created_at": "2024-03-01T10:00:00.000000Z",
+    "updated_at": "2024-03-05T14:30:00.000000Z"
+  }
+}
+```
+
+```json Usuario sin permisos
+{
+  "success": true,
+  "data": null
+}
+```
+</CodeGroup>
+
+### Actualizar Permisos de un Usuario
+
+```bash
+POST /api/cajas/permisos/{usuario_id}
+```
+
+<Warning>
+Solo usuarios con permiso `caja.autorizar` pueden modificar permisos de caja.
+</Warning>
+
+<ParamField body="puede_abrir_caja" type="boolean">
+  Permitir apertura de caja
+</ParamField>
+
+<ParamField body="puede_cerrar_caja" type="boolean">
+  Permitir solicitar cierre
+</ParamField>
+
+<ParamField body="puede_autorizar_cierre" type="boolean">
+  Permitir autorizar cierres (supervisor)
+</ParamField>
+
+<ParamField body="puede_rechazar_cierre" type="boolean">
+  Permitir rechazar cierres
+</ParamField>
+
+<ParamField body="puede_registrar_movimientos" type="boolean">
+  Permitir registrar ingresos/egresos
+</ParamField>
+
+<ParamField body="puede_ver_reportes" type="boolean">
+  Permitir acceso a reportes detallados
+</ParamField>
+
+<CodeGroup>
+```bash Otorgar permisos básicos
+curl -X POST "https://tu-dominio.com/api/cajas/permisos/5" \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "puede_abrir_caja": true,
+    "puede_cerrar_caja": true,
+    "puede_autorizar_cierre": false,
+    "puede_rechazar_cierre": false,
+    "puede_registrar_movimientos": true,
+    "puede_ver_reportes": false
+  }'
+```
+
+```bash Otorgar permisos de supervisor
+curl -X POST "https://tu-dominio.com/api/cajas/permisos/8" \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "puede_abrir_caja": true,
+    "puede_cerrar_caja": true,
+    "puede_autorizar_cierre": true,
+    "puede_rechazar_cierre": true,
+    "puede_registrar_movimientos": true,
+    "puede_ver_reportes": true
+  }'
+```
+
+```json Respuesta
+{
+  "success": true,
+  "message": "Permisos de caja actualizados correctamente",
+  "data": {
+    "id_permiso": 12,
+    "id_usuario": 5,
+    "id_empresa": 1,
+    "puede_abrir_caja": true,
+    "puede_cerrar_caja": true,
+    "puede_autorizar_cierre": false,
+    "puede_rechazar_cierre": false,
+    "puede_registrar_movimientos": true,
+    "puede_ver_reportes": false
+  }
+}
+```
+</CodeGroup>
+
+## Flujo de Trabajo: Apertura y Cierre
+
+<Steps>
+  <Step title="Cajero abre caja">
+    Usuario con `puede_abrir_caja` abre la caja ingresando:
+    - Monto inicial en efectivo
+    - Desglose de billetes y monedas
+    - Observaciones del turno
+    
+    Estado: **ABIERTA**
+  </Step>
+  
+  <Step title="Operaciones del día">
+    Usuario registra:
+    - Ventas (automáticas desde módulo de facturación)
+    - Movimientos manuales (si tiene `puede_registrar_movimientos`)
+    - Ingresos y egresos diversos
+  </Step>
+  
+  <Step title="Cajero solicita cierre">
+    Usuario con `puede_cerrar_caja` solicita cierre:
+    - Cuenta el efectivo físico
+    - Ingresa desglose de billetes
+    - Sistema calcula diferencias
+    
+    Estado: **PENDIENTE CIERRE**
+  </Step>
+  
+  <Step title="Supervisor revisa">
+    Usuario con `puede_autorizar_cierre` revisa:
+    - Compara monto físico vs. sistema
+    - Verifica movimientos sospechosos
+    - Decide autorizar o rechazar
+  </Step>
+  
+  <Step title="Cierre final">
+    Si se autoriza:
+    - Estado: **CERRADA**
+    - Se genera reporte de arqueo
+    - No se pueden registrar más movimientos
+    
+    Si se rechaza:
+    - Estado: **ABIERTA** (vuelve a estado anterior)
+    - Cajero debe revisar y corregir
+  </Step>
+</Steps>
+
+## Perfiles de Usuario Recomendados
+
+### Cajero Junior
+
+```json
+{
+  "puede_abrir_caja": true,
+  "puede_cerrar_caja": true,
+  "puede_autorizar_cierre": false,
+  "puede_rechazar_cierre": false,
+  "puede_registrar_movimientos": false,
+  "puede_ver_reportes": false
+}
+```
+
+**Operaciones permitidas:**
+- Abrir su caja al inicio del turno
+- Procesar ventas
+- Solicitar cierre al finalizar
+
+### Cajero Senior
+
+```json
+{
+  "puede_abrir_caja": true,
+  "puede_cerrar_caja": true,
+  "puede_autorizar_cierre": false,
+  "puede_rechazar_cierre": false,
+  "puede_registrar_movimientos": true,
+  "puede_ver_reportes": true
+}
+```
+
+**Operaciones adicionales:**
+- Registrar ingresos/egresos manuales
+- Ver reportes detallados de su caja
+
+### Supervisor de Caja
+
+```json
+{
+  "puede_abrir_caja": true,
+  "puede_cerrar_caja": true,
+  "puede_autorizar_cierre": true,
+  "puede_rechazar_cierre": true,
+  "puede_registrar_movimientos": true,
+  "puede_ver_reportes": true
+}
+```
+
+**Operaciones completas:**
+- Todas las operaciones de cajero
+- Autorizar/rechazar cierres de otros usuarios
+- Supervisar todas las cajas
+
+### Auditor (Solo Lectura)
+
+```json
+{
+  "puede_abrir_caja": false,
+  "puede_cerrar_caja": false,
+  "puede_autorizar_cierre": false,
+  "puede_rechazar_cierre": false,
+  "puede_registrar_movimientos": false,
+  "puede_ver_reportes": true
+}
+```
+
+**Operaciones limitadas:**
+- Solo visualización de reportes
+- Sin capacidad de modificar datos
+
+## Validaciones de Seguridad
+
+### No puede abrir caja ya abierta
+
+```json Error
+{
+  "success": false,
+  "message": "La caja ya está abierta",
+  "code": "CAJA_YA_ABIERTA"
+}
+```
+
+### No puede cerrar sin permiso
+
+```json Error
+{
+  "success": false,
+  "message": "No tienes permiso para cerrar cajas",
+  "code": "PERMISO_DENEGADO"
+}
+```
+
+### No puede autorizar su propio cierre
+
+```json Error
+{
+  "success": false,
+  "message": "No puedes autorizar tu propio cierre de caja",
+  "code": "AUTO_AUTORIZACION_PROHIBIDA"
+}
+```
+
+### Diferencia de efectivo excede el umbral
+
+```json Warning
+{
+  "success": false,
+  "message": "La diferencia de S/ 150.00 excede el umbral permitido (S/ 10.00)",
+  "code": "DIFERENCIA_EXCESIVA",
+  "data": {
+    "diferencia": 150.00,
+    "umbral": 10.00,
+    "porcentaje": 3.5
+  }
+}
+```
+
+## Relación con Permisos de Rol
+
+Los permisos de caja **complementan** (no reemplazan) los permisos de rol:
+
+| Permiso de Rol | Permiso de Caja | Resultado |
+|----------------|-----------------|------------|
+| `caja.view` | `puede_ver_reportes = true` | ✅ Puede ver reportes |
+| `caja.view` | `puede_ver_reportes = false` | ❌ No puede ver reportes |
+| Sin `caja.view` | `puede_ver_reportes = true` | ❌ Rol lo bloquea primero |
+| `caja.create` | `puede_abrir_caja = true` | ✅ Puede abrir caja |
+| `caja.edit` | `puede_cerrar_caja = true` | ✅ Puede cerrar caja |
+| `caja.autorizar` | `puede_autorizar_cierre = true` | ✅ Puede autorizar |
+
+<Info>
+**Flujo de validación:**
+1. Se verifica permiso de rol (middleware `permission:`)
+2. Se verifica permiso específico de caja (lógica del controlador)
+3. Ambos deben ser verdaderos para permitir la operación
+</Info>
+
+## Códigos de Error
+
+| Código | Mensaje | Causa |
+|--------|---------|-------|
+| 401 | No autenticado | Token inválido |
+| 403 | No tienes permiso para cerrar cajas | Usuario sin `puede_cerrar_caja` |
+| 403 | No puedes autorizar tu propio cierre | Intento de auto-autorización |
+| 404 | Permisos de caja no encontrados | Usuario sin registro en `permisos_caja` |
+| 422 | Diferencia excesiva en arqueo | Diferencia > umbral configurado |
+| 500 | Error al actualizar permisos | Error de base de datos |
+
+## Mejores Prácticas
+
+<CardGroup cols={2}>
+  <Card title="Principio de Segregación" icon="user-shield">
+    Ningún usuario debe tener permisos para abrir, cerrar Y autorizar. Separa responsabilidades.
+  </Card>
+  
+  <Card title="Rotación de Cajas" icon="arrows-rotate">
+    Asigna diferentes cajeros a diferentes cajas cada día para prevenir fraudes.
+  </Card>
+  
+  <Card title="Auditoría Regular" icon="magnifying-glass">
+    Usuarios con `puede_ver_reportes` deben revisar diariamente las diferencias de arqueo.
+  </Card>
+  
+  <Card title="Límites de Movimientos" icon="hand">
+    Establece montos máximos para movimientos manuales sin autorización superior.
+  </Card>
+</CardGroup>

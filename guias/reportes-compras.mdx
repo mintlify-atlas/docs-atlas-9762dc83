@@ -1,0 +1,359 @@
+---
+title: 'Reportes de Compras'
+description: 'Genera reportes de compras y análisis de gastos por proveedor con exportación a Excel y PDF'
+---
+
+# Reportes de Compras
+
+El módulo de reportes de compras permite analizar los gastos, proveedores y tendencias de adquisiciones.
+
+## Tipos de Reportes
+
+<CardGroup cols={2}>
+  <Card title="Historial de Compras" icon="file-invoice-dollar">
+    Listado completo de todas las compras registradas
+  </Card>
+  <Card title="Compras por Proveedor" icon="users">
+    Agrupación de compras por proveedor con totales
+  </Card>
+  <Card title="Análisis de Gastos" icon="chart-line">
+    Evolución de gastos por periodo
+  </Card>
+  <Card title="Compras por Producto" icon="box">
+    Productos más comprados y costos
+  </Card>
+</CardGroup>
+
+## Exportar Historial de Compras
+
+<Steps>
+  <Step title="Acceder al módulo">
+    Navega a **Compras** en el menú principal y haz clic en **Exportar**.
+  </Step>
+  
+  <Step title="Seleccionar formato">
+    - **Excel**: Hoja de cálculo con formato
+    - **PDF**: Documento imprimible
+  </Step>
+  
+  <Step title="Descargar archivo">
+    El reporte se genera con todas las compras activas de la empresa.
+  </Step>
+</Steps>
+
+## Exportación a Excel
+
+**Endpoint**: `POST /api/compras/export/excel`
+
+**Archivo generado**: `compras-YYYY-MM-DD-HHMMSS.xlsx`
+
+### Estructura del Reporte
+
+**Columnas incluidas**:
+
+| Columna | Descripción | Ejemplo |
+|---------|-------------|--------|
+| Fecha | Fecha de emisión | 15/01/2024 |
+| Documento | Serie-Número | F001-00000045 |
+| Proveedor | Razón social | DISTRIBUIDORA XYZ S.A.C. |
+| RUC | RUC del proveedor | 20123456789 |
+| Moneda | PEN o USD | PEN |
+| Total | Monto total | 5,280.00 |
+| Estado | ACTIVO/ANULADO | ACTIVO |
+
+**Características del formato**:
+- Título verde (#10B981) con nombre de la empresa
+- Fecha y hora de generación
+- Encabezados con fondo azul claro (#90BFEB)
+- Bordes en todas las celdas
+- Ancho automático de columnas
+
+```php
+// CompraExportController.php:21-101
+public function exportExcel(Request $request)
+{
+    $user = Auth::user();
+    
+    $compras = Compra::with('proveedor')
+        ->where('id_empresa', $user->id_empresa)
+        ->orderBy('fecha_emision', 'desc')
+        ->get();
+    
+    $spreadsheet = new Spreadsheet();
+    $sheet = $spreadsheet->getActiveSheet();
+    
+    // Título
+    $sheet->setCellValue('A1', 'HISTORIAL DE COMPRAS');
+    $sheet->getStyle('A1')->applyFromArray([
+        'font' => ['bold' => true, 'size' => 14, 'color' => ['rgb' => 'FFFFFF']],
+        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '10B981']]
+    ]);
+    
+    // Datos
+    $row = 5;
+    foreach ($compras as $c) {
+        $sheet->setCellValue('A' . $row, $c->fecha_emision->format('d/m/Y'));
+        $sheet->setCellValue('B' . $row, $c->serie . '-' . str_pad($c->numero, 8, '0', STR_PAD_LEFT));
+        $sheet->setCellValue('C' . $row, $c->proveedor->razon_social ?? 'N/A');
+        // ... más columnas
+    }
+}
+```
+
+## Exportación a PDF
+
+**Endpoint**: `POST /api/compras/export/pdf`
+
+**Configuración mPDF**:
+```php
+$mpdf = new Mpdf([
+    "mode" => "utf-8",
+    "format" => "A4",
+    "tempDir" => storage_path("app/mpdf"),
+    "margin_left" => 10,
+    "margin_right" => 10,
+    "margin_top" => 10,
+    "margin_bottom" => 10
+]);
+
+$mpdf->SetTitle("Reporte General de Compras");
+```
+
+**Vista Blade**: `resources/views/guias/reportes-compras-lista.blade.php`
+
+El PDF se muestra directamente en el navegador (`Output("I")`) con nombre `Compras-YYYYMMDD.pdf`.
+
+## Análisis por Proveedor
+
+Aunque no hay un endpoint específico, puedes obtener información agrupada con:
+
+```sql
+SELECT 
+  pr.razon_social,
+  pr.ruc,
+  COUNT(c.id_compra) as num_compras,
+  SUM(c.total) as total_comprado,
+  AVG(c.total) as ticket_promedio,
+  MAX(c.fecha_emision) as ultima_compra
+FROM compras c
+JOIN proveedores pr ON pr.id_proveedor = c.id_proveedor
+WHERE c.id_empresa = ? AND c.estado = '1'
+GROUP BY pr.id_proveedor
+ORDER BY total_comprado DESC
+```
+
+**Métricas útiles**:
+- Total comprado por proveedor
+- Número de compras realizadas
+- Ticket promedio
+- Frecuencia de compra
+- Última fecha de compra
+
+## Reportes de Cuentas por Pagar
+
+Para analizar deudas a proveedores, usa el módulo de Cuentas por Pagar.
+
+**Endpoint**: `POST /api/cuentas-pagar/export/excel`
+
+**Columnas**:
+- Documento (Serie-Número)
+- Proveedor
+- Fecha de Vencimiento
+- Monto
+- Estado (PENDIENTE/VENCIDO/PAGADO)
+- Fecha de Pago
+
+```php
+// CuentasPorPagarExportController.php:44-117
+public function exportExcel(Request $request)
+{
+    $cuotas = $this->getCuotas($request);  // Con filtros aplicados
+    
+    foreach ($cuotas as $c) {
+        $compra = $c->compra;
+        $esVencido = $c->estado === '1' && $c->fecha->lt(now());
+        $estadoLabel = $c->estado === '0' ? 'PAGADO' 
+                     : ($esVencido ? 'VENCIDO' : 'PENDIENTE');
+        
+        // ... llenar celdas
+    }
+}
+```
+
+**Filtros disponibles**:
+- `estado`: 1 (pendiente), 0 (pagado), V (vencido)
+- `fecha_desde`: Fecha inicio
+- `fecha_hasta`: Fecha fin
+- `proveedor`: Búsqueda por nombre o RUC
+
+<Note>
+  Las cuentas por pagar se generan automáticamente cuando registras una compra a crédito con cuotas.
+</Note>
+
+## Filtros Comunes
+
+### Por Fecha
+
+```tsx
+const [filters, setFilters] = useState({
+  fecha_desde: '2024-01-01',
+  fecha_hasta: '2024-12-31'
+});
+
+// Filtrar compras
+const comprasFiltradas = compras.filter(c => {
+  const fecha = new Date(c.fecha_emision);
+  return fecha >= new Date(filters.fecha_desde) 
+      && fecha <= new Date(filters.fecha_hasta);
+});
+```
+
+### Por Proveedor
+
+```tsx
+const [proveedorId, setProveedorId] = useState(null);
+
+// Filtrar por proveedor específico
+const comprasProveedor = compras.filter(c => 
+  c.id_proveedor === proveedorId
+);
+```
+
+### Por Estado
+
+```tsx
+// Solo compras activas
+const comprasActivas = compras.filter(c => c.estado === '1');
+
+// Solo compras anuladas
+const comprasAnuladas = compras.filter(c => c.estado === '0');
+```
+
+## Análisis de Gastos
+
+Para un análisis financiero completo, combina los reportes de compras con:
+
+### 1. Movimientos de Caja
+
+```tsx
+// Obtener egresos del periodo
+const gastosCaja = await fetch('/api/caja/movimientos', {
+  method: 'POST',
+  body: JSON.stringify({
+    tipo: 'egreso',
+    fecha_desde: '2024-01-01',
+    fecha_hasta: '2024-12-31'
+  })
+});
+```
+
+### 2. Utilidades
+
+Ve al módulo de **Reportes Financieros** → **Utilidades** para ver:
+- Ingresos (ventas)
+- Costos (productos vendidos)
+- Gastos (compras + egresos)
+- **Utilidad Neta** = Ingresos - Costos - Gastos
+
+## Indicadores Clave (KPIs)
+
+<CardGroup cols={2}>
+  <Card title="Total Comprado" icon="dollar-sign">
+    Suma de todas las compras del periodo
+  </Card>
+  <Card title="Número de Compras" icon="hashtag">
+    Cantidad de documentos registrados
+  </Card>
+  <Card title="Ticket Promedio" icon="calculator">
+    Monto promedio por compra
+  </Card>
+  <Card title="Proveedor Principal" icon="crown">
+    Proveedor con mayor volumen de compras
+  </Card>
+</CardGroup>
+
+### Ejemplo de Cálculo
+
+```tsx
+const calcularKPIs = (compras) => {
+  const activas = compras.filter(c => c.estado === '1');
+  
+  const totalComprado = activas.reduce((sum, c) => sum + c.total, 0);
+  const numCompras = activas.length;
+  const ticketPromedio = numCompras > 0 ? totalComprado / numCompras : 0;
+  
+  // Agrupar por proveedor
+  const porProveedor = {};
+  activas.forEach(c => {
+    const id = c.id_proveedor;
+    if (!porProveedor[id]) {
+      porProveedor[id] = {
+        nombre: c.proveedor.razon_social,
+        total: 0,
+        count: 0
+      };
+    }
+    porProveedor[id].total += c.total;
+    porProveedor[id].count++;
+  });
+  
+  // Ordenar y obtener top
+  const proveedorPrincipal = Object.values(porProveedor)
+    .sort((a, b) => b.total - a.total)[0];
+  
+  return {
+    totalComprado,
+    numCompras,
+    ticketPromedio,
+    proveedorPrincipal
+  };
+};
+```
+
+## Solución de Problemas
+
+<AccordionGroup>
+  <Accordion title="El reporte no muestra todas las compras">
+    **Causa**: Las compras anuladas no aparecen por defecto.
+    
+    **Solución**: El endpoint filtra automáticamente por `estado = '1'`. Si necesitas incluir compras anuladas, modifica el query:
+    ```php
+    $compras = Compra::where('id_empresa', $user->id_empresa)
+        // Remover el filtro ->where('estado', '1')
+        ->orderBy('fecha_emision', 'desc')
+        ->get();
+    ```
+  </Accordion>
+  
+  <Accordion title="Falta el RUC del proveedor">
+    **Causa**: El proveedor no tiene RUC registrado.
+    
+    **Solución**:
+    1. Ve a **Proveedores**
+    2. Edita el proveedor y completa el campo **RUC**
+    3. Vuelve a generar el reporte
+  </Accordion>
+  
+  <Accordion title="El PDF tarda mucho en generar">
+    **Causa**: Muchas compras en el reporte.
+    
+    **Solución**: Filtra por periodo o proveedor específico antes de generar el PDF. Para reportes grandes, usa Excel.
+  </Accordion>
+</AccordionGroup>
+
+## Próximos Pasos
+
+<CardGroup cols={2}>
+  <Card title="Cuentas por Pagar" icon="money-bill" href="/guias/reportes-financieros">
+    Gestiona deudas con proveedores
+  </Card>
+  <Card title="Reportes de Inventario" icon="warehouse" href="/guias/reportes-inventario">
+    Analiza el costo de inventario
+  </Card>
+  <Card title="Reportes de Ventas" icon="chart-line" href="/guias/reportes-ventas">
+    Compara ingresos vs gastos
+  </Card>
+  <Card title="Exportar a Contabilidad" icon="file-export" href="/guias/exportar-excel-txt">
+    Formatos para sistemas contables
+  </Card>
+</CardGroup>

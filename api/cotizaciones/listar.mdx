@@ -1,0 +1,99 @@
+---
+title: 'Listar Cotizaciones'
+api: 'GET /api/cotizaciones'
+---
+
+Obtiene el listado completo de cotizaciones de la empresa autenticada, ordenadas por ID descendente (más recientes primero).
+
+## Autenticación
+
+Requiere token Bearer y permiso `cotizaciones.view`.
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  Token de autenticación Bearer
+</ParamField>
+
+<ParamField header="X-Empresa-Activa" type="integer">
+  ID de la empresa activa (opcional, usa la empresa del usuario por defecto)
+</ParamField>
+
+## Respuesta Exitosa
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Listado de cotizaciones desde la vista `view_cotizaciones`
+  
+  <Expandable title="Estructura de cotización">
+    <ResponseField name="id" type="integer">
+      ID único de la cotización
+    </ResponseField>
+    
+    <ResponseField name="numero" type="integer">
+      Número correlativo interno
+    </ResponseField>
+    
+    <ResponseField name="fecha" type="string">
+      Fecha de emisión (formato: YYYY-MM-DD)
+    </ResponseField>
+    
+    <ResponseField name="cliente_nombre" type="string">
+      Nombre del cliente o datos si es cliente libre
+    </ResponseField>
+    
+    <ResponseField name="total" type="decimal">
+      Monto total de la cotización
+    </ResponseField>
+    
+    <ResponseField name="moneda" type="string">
+      Moneda: `PEN` (Soles) o `USD` (Dólares)
+    </ResponseField>
+    
+    <ResponseField name="estado" type="string">
+      Estado: `pendiente`, `aprobada`, `rechazada`, `vencida`
+    </ResponseField>
+    
+    <ResponseField name="aplicar_igv" type="boolean">
+      Indica si se aplica IGV (18%)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 15,
+      "numero": 15,
+      "fecha": "2026-03-06",
+      "cliente_nombre": "Distribuidora ABC S.A.C.",
+      "total": 1180.00,
+      "moneda": "PEN",
+      "estado": "pendiente",
+      "aplicar_igv": true,
+      "subtotal": 1000.00,
+      "igv": 180.00,
+      "descuento": 0.00
+    }
+  ]
+}
+```
+
+## Códigos de Error
+
+<ResponseField name="500" type="error">
+  Error interno del servidor al obtener cotizaciones
+</ResponseField>
+
+## Notas de Implementación
+
+- Los datos se obtienen de la vista de base de datos `view_cotizaciones` que agrupa información de múltiples tablas
+- El filtro por empresa (`id_empresa`) se aplica automáticamente según el usuario autenticado
+- Para ver el detalle completo de una cotización (con productos y cuotas), usa el endpoint GET `/api/cotizaciones/{id}`

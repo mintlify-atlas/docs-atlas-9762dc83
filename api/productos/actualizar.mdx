@@ -1,0 +1,223 @@
+---
+title: 'Actualizar Producto'
+api: 'PUT /api/productos/{id}'
+---
+
+Actualiza la información de un producto existente. Permite modificar precios, stock, categoría, unidad e imagen.
+
+## Autenticación
+
+Requiere token Bearer y permiso `productos.edit`.
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  Token de autenticación Bearer
+</ParamField>
+
+<ParamField header="Content-Type" type="string" required>
+  `multipart/form-data` (si se incluye imagen) o `application/json`
+</ParamField>
+
+## Path Parameters
+
+<ParamField path="id" type="integer" required>
+  ID del producto a actualizar
+</ParamField>
+
+## Body Parameters
+
+Todos los campos son opcionales. Solo se actualizan los campos enviados.
+
+### Información Básica
+
+<ParamField body="nombre" type="string">
+  Nombre del producto
+</ParamField>
+
+<ParamField body="descripcion" type="string">
+  Descripción del producto
+</ParamField>
+
+<ParamField body="codigo" type="string">
+  Código interno del producto
+</ParamField>
+
+<ParamField body="cod_barra" type="string">
+  Código de barras
+</ParamField>
+
+### Categorización
+
+<ParamField body="categoria_id" type="integer">
+  ID de la categoría
+</ParamField>
+
+<ParamField body="unidad_id" type="integer">
+  ID de la unidad de medida
+</ParamField>
+
+### Precios
+
+<ParamField body="precio" type="decimal">
+  Precio de venta unitario
+</ParamField>
+
+<ParamField body="precio_unidad" type="decimal">
+  Precio por unidad
+</ParamField>
+
+<ParamField body="precio_mayor" type="decimal">
+  Precio mayorista
+</ParamField>
+
+<ParamField body="precio_menor" type="decimal">
+  Precio minorista
+</ParamField>
+
+<ParamField body="costo" type="decimal">
+  Costo de adquisición
+</ParamField>
+
+<ParamField body="moneda" type="string">
+  Moneda: `PEN` o `USD`
+</ParamField>
+
+### Stock
+
+<ParamField body="cantidad" type="integer">
+  Stock actual del producto
+</ParamField>
+
+<ParamField body="stock_minimo" type="integer">
+  Stock mínimo de alerta
+</ParamField>
+
+<ParamField body="stock_maximo" type="integer">
+  Stock máximo recomendado
+</ParamField>
+
+### Configuración
+
+<ParamField body="codsunat" type="string">
+  Código del catálogo SUNAT
+</ParamField>
+
+<ParamField body="usar_barra" type="boolean">
+  Si utiliza código de barras
+</ParamField>
+
+<ParamField body="usar_multiprecio" type="boolean">
+  Si tiene múltiples niveles de precio
+</ParamField>
+
+<ParamField body="imagen" type="file">
+  Nueva imagen del producto. Si se proporciona, reemplaza la imagen anterior.
+</ParamField>
+
+<Warning>
+  **IMPORTANTE**: No puedes cambiar el campo `almacen` de un producto existente. Si necesitas mover un producto a otro almacén, debes crear uno nuevo.
+</Warning>
+
+## Respuesta Exitosa
+
+<ResponseField name="success" type="boolean">
+  `true` si el producto se actualizó exitosamente
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  "Producto actualizado exitosamente"
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Producto actualizado con sus relaciones
+</ResponseField>
+
+<ResponseField name="sincronizado" type="boolean">
+  Siempre `false` en esta implementación. Campo legacy para compatibilidad.
+</ResponseField>
+
+## Ejemplo de Solicitud
+
+```json
+{
+  "nombre": "Mouse Inalámbrico Logitech M720 Triathlon",
+  "precio": 125.00,
+  "precio_mayor": 115.00,
+  "costo": 88.00,
+  "cantidad": 75,
+  "stock_minimo": 15,
+  "usar_multiprecio": true
+}
+```
+
+## Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "message": "Producto actualizado exitosamente",
+  "data": {
+    "id_producto": 456,
+    "codigo": "PROD-A1-00123",
+    "nombre": "Mouse Inalámbrico Logitech M720 Triathlon",
+    "precio": 125.00,
+    "precio_mayor": 115.00,
+    "costo": 88.00,
+    "cantidad": 75,
+    "stock_minimo": 15,
+    "usar_multiprecio": true,
+    "categoria": {
+      "id": 15,
+      "nombre": "PERIFÉRICOS"
+    },
+    "unidad": {
+      "id": 3,
+      "nombre": "UNIDAD",
+      "codigo": "NIU"
+    }
+  },
+  "sincronizado": false
+}
+```
+
+## Actualización de Imagen
+
+Si envías una nueva imagen:
+
+1. La imagen anterior se elimina automáticamente de `storage/app/public/productos/`
+2. La nueva imagen se guarda con formato: `{timestamp}_{nombre_original}`
+3. El campo `imagen` se actualiza con la nueva ruta
+
+## Códigos de Error
+
+<ResponseField name="404" type="error">
+  Producto no encontrado
+</ResponseField>
+
+<ResponseField name="422" type="error">
+  Errores de validación de datos
+</ResponseField>
+
+<ResponseField name="500" type="error">
+  Error interno al actualizar el producto
+</ResponseField>
+
+## Actualización de Stock
+
+<Note>
+  **IMPORTANTE**: Actualizar el campo `cantidad` directamente modifica el stock sin generar movimientos de auditoría. Para cambios de stock con trazabilidad, usa los endpoints de movimientos de stock o crea ajustes mediante compras/ventas.
+</Note>
+
+Para gestionar stock con trazabilidad:
+
+- **Entrada de stock**: Registra una compra (`POST /api/compras`)
+- **Salida de stock**: Registra una venta con `afecta_stock = true`
+- **Consultar movimientos**: `GET /api/movimientos-stock?id_producto={id}`
+
+## Notas de Implementación
+
+- Solo se actualizan los campos enviados en el request (actualización parcial)
+- El campo `updated_at` se actualiza automáticamente
+- Las relaciones (`categoria` y `unidad`) se recargan después de la actualización
+- Para eliminar (soft delete) un producto, usa: `DELETE /api/productos/{id}`

@@ -1,0 +1,166 @@
+---
+title: 'Listar Proveedores'
+api: 'GET /api/proveedores'
+description: 'Obtiene todos los proveedores activos de la empresa'
+---
+
+## Autenticación
+
+Este endpoint requiere autenticación mediante token Bearer y el permiso `proveedores.view`.
+
+## Parámetros de Query
+
+<ParamField query="busqueda" type="string" optional>
+  Término de búsqueda para filtrar proveedores por RUC, razón social, teléfono o email
+</ParamField>
+
+## Respuesta
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Lista de proveedores activos ordenados alfabéticamente por razón social
+  
+  <Expandable title="Objeto Proveedor">
+    <ResponseField name="proveedor_id" type="integer">
+      ID único del proveedor
+    </ResponseField>
+    
+    <ResponseField name="ruc" type="string">
+      Número de RUC del proveedor (máximo 11 caracteres)
+    </ResponseField>
+    
+    <ResponseField name="razon_social" type="string">
+      Razón social o nombre comercial
+    </ResponseField>
+    
+    <ResponseField name="direccion" type="string">
+      Dirección del proveedor
+    </ResponseField>
+    
+    <ResponseField name="telefono" type="string">
+      Número de teléfono
+    </ResponseField>
+    
+    <ResponseField name="email" type="string">
+      Correo electrónico
+    </ResponseField>
+    
+    <ResponseField name="departamento" type="string">
+      Departamento
+    </ResponseField>
+    
+    <ResponseField name="provincia" type="string">
+      Provincia
+    </ResponseField>
+    
+    <ResponseField name="distrito" type="string">
+      Distrito
+    </ResponseField>
+    
+    <ResponseField name="ubigeo" type="string">
+      Código de ubigeo (6 dígitos)
+    </ResponseField>
+    
+    <ResponseField name="id_empresa" type="integer">
+      ID de la empresa a la que pertenece
+    </ResponseField>
+    
+    <ResponseField name="estado" type="integer">
+      Estado del proveedor (1 = activo, 0 = inactivo)
+    </ResponseField>
+    
+    <ResponseField name="created_at" type="string">
+      Fecha y hora de creación
+    </ResponseField>
+    
+    <ResponseField name="updated_at" type="string">
+      Fecha y hora de última actualización
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "proveedor_id": 1,
+      "ruc": "20123456789",
+      "razon_social": "DISTRIBUIDORA LIMA S.A.C.",
+      "direccion": "Av. Industrial 890",
+      "telefono": "01-2345678",
+      "email": "ventas@distribuidoralima.com",
+      "departamento": "Lima",
+      "provincia": "Lima",
+      "distrito": "Ate",
+      "ubigeo": "150103",
+      "id_empresa": 1,
+      "estado": 1,
+      "created_at": "2024-01-10T08:00:00.000000Z",
+      "updated_at": "2024-01-10T08:00:00.000000Z"
+    },
+    {
+      "proveedor_id": 2,
+      "ruc": "20987654321",
+      "razon_social": "IMPORTACIONES PERU E.I.R.L.",
+      "direccion": "Jr. Los Olivos 456",
+      "telefono": "01-8765432",
+      "email": "contacto@importacionesperu.com",
+      "departamento": "Lima",
+      "provincia": "Lima",
+      "distrito": "San Borja",
+      "ubigeo": "150130",
+      "id_empresa": 1,
+      "estado": 1,
+      "created_at": "2024-02-05T10:30:00.000000Z",
+      "updated_at": "2024-02-05T10:30:00.000000Z"
+    }
+  ]
+}
+```
+
+## Búsqueda
+
+El parámetro `busqueda` utiliza el scope `buscar()` del modelo Proveedor que realiza búsqueda parcial en:
+- **RUC**
+- **Razón social**
+- **Teléfono**
+- **Email**
+
+Ejemplo de búsqueda:
+```bash
+GET /api/proveedores?busqueda=DISTRIBUIDORA
+GET /api/proveedores?busqueda=20123456
+GET /api/proveedores?busqueda=ventas@
+```
+
+## Filtrado Automático
+
+- Solo retorna proveedores con `estado = 1` (activos)
+- Filtra automáticamente por la empresa del usuario autenticado (`id_empresa`)
+- Los resultados se ordenan alfabéticamente por `razon_social` ascendente
+
+## Endpoints Relacionados
+
+- `GET /api/proveedores/{id}` - Ver detalles de un proveedor específico
+- `GET /api/proveedores/{id}/detalles` - Ver estadísticas y compras del proveedor
+- `POST /api/proveedores` - Crear nuevo proveedor
+- `PUT /api/proveedores/{id}` - Actualizar proveedor
+- `DELETE /api/proveedores/{id}` - Eliminar proveedor (soft delete)
+
+## Códigos de Error
+
+<ResponseField name="500" type="object">
+  Error interno del servidor
+  ```json
+  {
+    "success": false,
+    "message": "Error al obtener proveedores: [mensaje específico]"
+  }
+  ```
+</ResponseField>

@@ -1,0 +1,422 @@
+---
+title: 'Nota de Débito'
+description: 'Crear y enviar notas de débito a SUNAT para aumentar el valor de comprobantes de pago'
+---
+
+## Descripción
+
+Las Notas de Débito (tipo documento 08) se utilizan para aumentar el valor de facturas o boletas previamente emitidas. Se aplican en casos como:
+
+- Intereses por mora
+- Gastos adicionales no incluidos originalmente
+- Penalidades
+- Aumento en el valor de la operación
+
+El sistema genera automáticamente la serie según el documento afectado:
+
+- **FC01**: Para notas de débito que afectan Facturas (01)
+- **BC01**: Para notas de débito que afectan Boletas (03)
+
+## Flujo de Trabajo
+
+1. **Crear nota de débito**: `POST /api/nota-debito` - Genera el registro y XML firmado
+2. **Enviar a SUNAT**: `POST /api/nota-debito/{id}/enviar` - Envío sincrónico vía SOAP
+3. **Obtener CDR**: `GET /api/nota-debito/{id}/cdr` - Descarga la constancia de recepción
+
+A diferencia de las notas de crédito, las notas de débito NO anulan la venta original. Simplemente registran un cargo adicional.
+
+## POST /api/nota-debito
+
+Crea una nueva nota de débito asociada a una venta existente.
+
+### Request Body
+
+<ParamField body="id_venta" type="integer" required>
+  ID de la venta a afectar (factura o boleta existente)
+</ParamField>
+
+<ParamField body="motivo_id" type="integer" required>
+  ID del motivo de la nota de débito. Obtener lista desde `GET /api/nota-debito/motivos`
+</ParamField>
+
+<ParamField body="monto_total" type="decimal" required>
+  Monto total del cargo adicional (incluye IGV). Debe ser mayor a 0.01
+</ParamField>
+
+<ParamField body="descripcion_motivo" type="string">
+  Descripción personalizada del motivo (opcional, usa la descripción del motivo por defecto si se omite)
+</ParamField>
+
+### Motivos de Nota de Débito (Catálogo SUNAT 10)
+
+| Código | Descripción |
+|--------|-------------|
+| 01 | Intereses por mora |
+| 02 | Aumento en el valor |
+| 03 | Penalidades / otros conceptos |
+
+### Lógica del Servidor
+
+1. Valida que la venta exista y pertenezca a la empresa del usuario
+2. Determina la serie automáticamente:
+   - Si `tipo_doc_afectado = '01'` (Factura) → Serie **FC01**
+   - Si `tipo_doc_afectado = '03'` (Boleta) → Serie **BC01**
+3. Genera el número correlativo (máximo + 1)
+4. Calcula el desglose de IGV:
+   ```php
+   $igvRate = 0.18; // Configurable por empresa
+   $subtotal = round($monto_total / ($igvRate + 1), 2);
+   $igv = round($monto_total - $subtotal, 2);
+   ```
+5. Genera el XML UBL 2.1 firmado digitalmente usando Greenter
+6. Calcula el hash CPE del XML
+7. Almacena el XML en `storage/app/sunat/xml/{ruc}/`
+
+### Response
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Objeto de la nota de débito creada
+  
+  <Expandable title="Estructura de data">
+    <ResponseField name="id" type="integer">
+      ID interno de la nota de débito
+    </ResponseField>
+    
+    <ResponseField name="serie" type="string">
+      Serie generada automáticamente (FC01 o BC01)
+    </ResponseField>
+    
+    <ResponseField name="numero" type="integer">
+      Número correlativo
+    </ResponseField>
+    
+    <ResponseField name="tipo_doc_afectado" type="string">
+      Código del documento afectado (01=Factura, 03=Boleta)
+    </ResponseField>
+    
+    <ResponseField name="serie_num_afectado" type="string">
+      Serie y número del documento afectado (ej: "F001-123")
+    </ResponseField>
+    
+    <ResponseField name="monto_subtotal" type="decimal">
+      Monto sin IGV (calculado automáticamente)
+    </ResponseField>
+    
+    <ResponseField name="monto_igv" type="decimal">
+      Monto de IGV (calculado automáticamente)
+    </ResponseField>
+    
+    <ResponseField name="monto_total" type="decimal">
+      Monto total del cargo adicional
+    </ResponseField>
+    
+    <ResponseField name="moneda" type="string">
+      Código de moneda (PEN, USD) - copiado de la venta
+    </ResponseField>
+    
+    <ResponseField name="estado" type="string">
+      Estado actual: `pendiente`, `aceptado`, `rechazado`
+    </ResponseField>
+    
+    <ResponseField name="nombre_xml" type="string">
+      Nombre del archivo XML generado (formato: {RUC}-08-{SERIE}-{NUMERO})
+    </ResponseField>
+    
+    <ResponseField name="hash_cpe" type="string">
+      Hash SHA256 del XML firmado
+    </ResponseField>
+    
+    <ResponseField name="xml_url" type="string">
+      Ruta relativa al archivo XML en storage
+    </ResponseField>
+    
+    <ResponseField name="venta" type="object">
+      Datos de la venta afectada (incluye cliente)
+    </ResponseField>
+    
+    <ResponseField name="motivo" type="object">
+      Datos del motivo seleccionado (código SUNAT y descripción)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="xml" type="object">
+  Información sobre el XML generado
+  
+  <Expandable title="Estructura de xml">
+    <ResponseField name="success" type="boolean">
+      true si el XML se generó correctamente
+    </ResponseField>
+    
+    <ResponseField name="nombre_archivo" type="string">
+      Nombre del archivo XML (sin extensión)
+    </ResponseField>
+    
+    <ResponseField name="hash" type="string">
+      Hash del XML firmado
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Ejemplo de Request
+
+```json
+{
+  "id_venta": 145,
+  "motivo_id": 1,
+  "monto_total": 23.60,
+  "descripcion_motivo": "Intereses por pago fuera de fecha"
+}
+```
+
+### Ejemplo de Response (201 Created)
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": 12,
+    "id_venta": 145,
+    "motivo_id": 1,
+    "serie": "FC01",
+    "numero": 8,
+    "tipo_doc_afectado": "01",
+    "serie_num_afectado": "F001-145",
+    "descripcion_motivo": "Intereses por pago fuera de fecha",
+    "monto_subtotal": "20.00",
+    "monto_igv": "3.60",
+    "monto_total": "23.60",
+    "moneda": "PEN",
+    "fecha_emision": "2026-03-06",
+    "estado": "pendiente",
+    "hash_cpe": "mK3qWzR8pLm...",
+    "xml_url": "sunat/xml/20612706702/20612706702-08-FC01-00000008.xml",
+    "nombre_xml": "20612706702-08-FC01-00000008",
+    "id_empresa": 1,
+    "id_usuario": 5,
+    "venta": {
+      "id_venta": 145,
+      "serie": "F001",
+      "numero": 145,
+      "total": "100.00",
+      "cliente": {
+        "documento": "20123456789",
+        "datos": "EMPRESA EJEMPLO SAC"
+      }
+    },
+    "motivo": {
+      "id": 1,
+      "tipo": "ND",
+      "codigo_sunat": "01",
+      "descripcion": "Intereses por mora"
+    }
+  },
+  "xml": {
+    "success": true,
+    "nombre_archivo": "20612706702-08-FC01-00000008",
+    "hash": "mK3qWzR8pLm..."
+  }
+}
+```
+
+## POST /api/nota-debito/{id}/enviar
+
+Envía la nota de débito generada a SUNAT para su aceptación.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  ID de la nota de débito a enviar
+</ParamField>
+
+### Flujo SUNAT (Sincrónico)
+
+1. Lee el XML firmado desde `storage/app/sunat/xml/{ruc}/`
+2. Se autentica con SUNAT usando credenciales SOL (RUC + usuario + clave)
+3. Envía el XML vía SOAP a la API de SUNAT
+4. Recibe el CDR (Constancia de Recepción) inmediatamente
+5. Almacena el CDR en `storage/app/sunat/cdr/{ruc}/R-{nombre}.zip`
+6. Actualiza el estado de la nota según la respuesta
+
+### Validaciones
+
+- La nota de débito debe tener XML generado (`nombre_xml` no nulo)
+- El archivo XML debe existir en el servidor
+
+### Response (Éxito)
+
+<ResponseField name="success" type="boolean">
+  true si SUNAT aceptó la nota de débito
+</ResponseField>
+
+<ResponseField name="codigo" type="string">
+  Código de respuesta de SUNAT (ej: "0" = aceptado, "0100" = aceptado con observaciones)
+</ResponseField>
+
+<ResponseField name="mensaje" type="string">
+  Descripción de la respuesta de SUNAT
+</ResponseField>
+
+### Response (Error)
+
+<ResponseField name="success" type="boolean">
+  false si SUNAT rechazó la nota
+</ResponseField>
+
+<ResponseField name="codigo" type="string">
+  Código de error de SUNAT
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Descripción del error
+</ResponseField>
+
+### Ejemplo de Response (Éxito)
+
+```json
+{
+  "success": true,
+  "codigo": "0",
+  "mensaje": "La Nota de Débito numero FC01-00000008, ha sido aceptada"
+}
+```
+
+### Ejemplo de Response (Error)
+
+```json
+{
+  "success": false,
+  "codigo": "2324",
+  "message": "El documento afectado por la nota no existe o no está aceptado"
+}
+```
+
+## GET /api/nota-debito
+
+Obtiene lista paginada de notas de débito de la empresa.
+
+### Query Parameters
+
+<ParamField query="page" type="integer" default="1">
+  Número de página
+</ParamField>
+
+### Response
+
+Objeto de paginación Laravel con 15 items por página.
+
+## GET /api/nota-debito/{id}
+
+Obtiene detalle completo de una nota de débito específica.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  ID de la nota de débito
+</ParamField>
+
+## GET /api/nota-debito/motivos
+
+Obtiene la lista de motivos disponibles para notas de débito.
+
+### Response
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 1,
+      "tipo": "ND",
+      "codigo_sunat": "01",
+      "descripcion": "Intereses por mora",
+      "estado": true
+    },
+    {
+      "id": 2,
+      "tipo": "ND",
+      "codigo_sunat": "02",
+      "descripcion": "Aumento en el valor",
+      "estado": true
+    },
+    {
+      "id": 3,
+      "tipo": "ND",
+      "codigo_sunat": "03",
+      "descripcion": "Penalidades / otros conceptos",
+      "estado": true
+    }
+  ]
+}
+```
+
+## Notas Técnicas
+
+### Integración con Greenter
+
+El sistema utiliza la librería Greenter para:
+- Construir objetos UBL 2.1 conformes a SUNAT (tipo documento "08")
+- Firmar digitalmente el XML con certificado PEM
+- Enviar vía SOAP al webservice de SUNAT
+- Procesar la respuesta CDR
+
+Ver `SunatService::generarNotaDebitoXml()` (línea 446) y `enviarNotaDebito()` (línea 508).
+
+### Diferencia con Nota de Crédito
+
+| Aspecto | Nota de Crédito | Nota de Débito |
+|---------|-----------------|----------------|
+| Tipo documento | 07 | 08 |
+| Efecto | Disminuye/anula | Aumenta |
+| Monto | Copia de venta | Libre (usuario lo define) |
+| Venta original | Se marca como anulada | Permanece activa |
+
+### Cálculo de IGV
+
+El IGV se calcula automáticamente desde el `monto_total` proporcionado:
+
+```php
+$igvRate = (float) ($empresa->igv ?? 0.18); // 18% por defecto
+$subtotal = round($monto_total / ($igvRate + 1), 2);
+$igv = round($monto_total - $subtotal, 2);
+```
+
+Ejemplo:
+- `monto_total` = 118.00
+- `igvRate` = 0.18
+- `subtotal` = 100.00
+- `igv` = 18.00
+
+### Certificados Digitales
+
+Se buscan en este orden:
+1. `storage/app/sunat/certificados/{ruc}-cert.pem` (específico de empresa)
+2. Certificado de prueba configurado en `config/sunat.php`
+
+### Ambientes SUNAT
+
+Si `empresa.modo !== 'production'`:
+- Usa RUC de prueba: `20000000001`
+- Usuario SOL: `MODDATOS`
+- Clave SOL: `moddatos`
+- Endpoint beta de SUNAT
+
+### Líneas en el XML
+
+Las notas de débito reutilizan las líneas de productos de la venta original para conformidad UBL, aunque el usuario solo especifica el monto total del cargo adicional.
+
+Ver `SunatService::buildSaleDetailsFromVenta()` (línea 1001).
+
+## Errores Comunes
+
+| Código | Descripción | Solución |
+|--------|-------------|----------|
+| 2324 | Documento afectado no existe | Verificar que la factura/boleta esté aceptada por SUNAT |
+| 2800 | Serie no autorizada | Verificar configuración de series en SUNAT |
+| 1033 | Certificado inválido | Renovar certificado digital PEM |
+| 422 | XML no generado | Llamar primero a `POST /api/nota-debito` |
+| 422 | monto_total requerido | El monto debe ser mayor a 0.01 |

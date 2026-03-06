@@ -1,0 +1,278 @@
+---
+title: 'Convertir Cotización a Venta'
+api: 'POST /api/ventas'
+---
+
+Convierte una cotización aprobada en una venta (factura o boleta). La venta creada mantiene la referencia a la cotización original mediante el campo `cotizacion_id`.
+
+## Autenticación
+
+Requiere token Bearer y permiso `ventas.create`.
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  Token de autenticación Bearer
+</ParamField>
+
+<ParamField header="Content-Type" type="string" required>
+  `application/json`
+</ParamField>
+
+## Body Parameters
+
+### Vinculación con Cotización
+
+<ParamField body="cotizacion_id" type="integer">
+  ID de la cotización que se está convirtiendo en venta. Este campo establece la relación entre ambos documentos.
+</ParamField>
+
+### Información del Comprobante
+
+<ParamField body="id_tido" type="integer" required>
+  Tipo de documento SUNAT:
+  - `1`: Factura (serie F001)
+  - `3`: Boleta de Venta (serie B001)
+</ParamField>
+
+<ParamField body="serie" type="string" required>
+  Serie del comprobante (máx 4 caracteres). Ej: `F001`, `B001`
+</ParamField>
+
+<ParamField body="numero" type="integer" required>
+  Número correlativo del comprobante
+</ParamField>
+
+<ParamField body="fecha_emision" type="string" required>
+  Fecha de emisión del comprobante (formato: YYYY-MM-DD)
+</ParamField>
+
+### Cliente
+
+<ParamField body="id_cliente" type="integer">
+  ID del cliente (debe coincidir con el de la cotización)
+</ParamField>
+
+<ParamField body="cliente_documento" type="string">
+  Documento del cliente (RUC/DNI)
+</ParamField>
+
+<ParamField body="cliente_datos" type="string">
+  Nombre/Razón social del cliente
+</ParamField>
+
+<ParamField body="cliente_direccion" type="string">
+  Dirección del cliente
+</ParamField>
+
+### Totales
+
+<ParamField body="subtotal" type="decimal" required>
+  Base imponible (operaciones gravadas)
+</ParamField>
+
+<ParamField body="igv" type="decimal" required>
+  Impuesto General a las Ventas (18%)
+</ParamField>
+
+<ParamField body="total" type="decimal" required>
+  Total del comprobante
+</ParamField>
+
+<ParamField body="tipo_moneda" type="string" required>
+  Moneda: `PEN` o `USD`
+</ParamField>
+
+### Pago y Stock
+
+<ParamField body="id_tipo_pago" type="integer">
+  Tipo de pago: `1` (Contado) o `2` (Crédito)
+</ParamField>
+
+<ParamField body="afecta_stock" type="boolean">
+  Si la venta debe descontar stock automáticamente. Por defecto: `false`
+</ParamField>
+
+### Productos
+
+<ParamField body="productos" type="array" required>
+  Lista de productos de la venta (copiar de la cotización)
+  
+  <Expandable title="Estructura de producto">
+    <ParamField body="id_producto" type="integer" required>
+      ID del producto
+    </ParamField>
+    
+    <ParamField body="cantidad" type="decimal" required>
+      Cantidad vendida
+    </ParamField>
+    
+    <ParamField body="precio_unitario" type="decimal" required>
+      Precio unitario (incluye IGV)
+    </ParamField>
+    
+    <ParamField body="valor_unitario" type="decimal">
+      Valor unitario sin IGV
+    </ParamField>
+    
+    <ParamField body="nombre" type="string" required>
+      Nombre del producto
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Información Adicional
+
+<ParamField body="observaciones" type="string">
+  Observaciones adicionales
+</ParamField>
+
+<ParamField body="empresas_ids" type="array">
+  IDs de empresas asociadas (para distribución multi-empresa)
+</ParamField>
+
+## Flujo Recomendado
+
+1. **Obtener la cotización**: `GET /api/cotizaciones/{id}`
+2. **Verificar estado**: Confirmar que `estado = "aprobada"`
+3. **Generar número de comprobante**: `GET /api/ventas/proximo-numero?serie=F001&id_tido=1`
+4. **Crear la venta** con `cotizacion_id` incluido
+5. **Enviar a SUNAT**: `POST /api/comprobantes/enviar/{ventaId}`
+
+## Respuesta Exitosa
+
+<ResponseField name="success" type="boolean">
+  `true` si la venta se creó exitosamente
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Mensaje de confirmación
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Venta creada con sus relaciones
+  
+  <Expandable title="Campos principales">
+    <ResponseField name="id_venta" type="integer">
+      ID de la venta creada
+    </ResponseField>
+    
+    <ResponseField name="cotizacion_id" type="integer">
+      ID de la cotización origen
+    </ResponseField>
+    
+    <ResponseField name="serie" type="string">
+      Serie del comprobante
+    </ResponseField>
+    
+    <ResponseField name="numero" type="integer">
+      Número del comprobante
+    </ResponseField>
+    
+    <ResponseField name="total" type="decimal">
+      Total de la venta
+    </ResponseField>
+    
+    <ResponseField name="estado_sunat" type="string">
+      Estado inicial: `pendiente` (antes de enviar a SUNAT)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Solicitud
+
+```json
+{
+  "cotizacion_id": 16,
+  "id_tido": 1,
+  "serie": "F001",
+  "numero": 245,
+  "fecha_emision": "2026-03-06",
+  "id_cliente": 45,
+  "cliente_documento": "20123456789",
+  "cliente_datos": "DISTRIBUIDORA COMERCIAL SAC",
+  "cliente_direccion": "Av. Los Pinos 456, San Isidro",
+  "subtotal": 17000.00,
+  "igv": 3060.00,
+  "total": 20060.00,
+  "tipo_moneda": "PEN",
+  "id_tipo_pago": 2,
+  "afecta_stock": true,
+  "productos": [
+    {
+      "id_producto": 123,
+      "cantidad": 5,
+      "precio_unitario": 3400.00,
+      "valor_unitario": 2881.36,
+      "nombre": "Laptop HP ProBook 450 G9"
+    },
+    {
+      "id_producto": 124,
+      "cantidad": 5,
+      "precio_unitario": 118.00,
+      "valor_unitario": 100.00,
+      "nombre": "Mouse Inalámbrico Logitech"
+    }
+  ],
+  "observaciones": "Venta generada desde cotización COT-000016"
+}
+```
+
+## Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "message": "Venta registrada exitosamente",
+  "data": {
+    "id_venta": 523,
+    "cotizacion_id": 16,
+    "id_tido": 1,
+    "serie": "F001",
+    "numero": 245,
+    "fecha_emision": "2026-03-06",
+    "total": 20060.00,
+    "tipo_moneda": "PEN",
+    "estado": "registrada",
+    "estado_sunat": "pendiente",
+    "afecta_stock": true,
+    "stock_real_descontado": false
+  }
+}
+```
+
+## Relación con Cotización
+
+Una vez creada la venta:
+
+- La cotización puede consultarse desde la venta mediante la relación `cotizacion_id`
+- Puedes obtener todas las ventas de una cotización con: `GET /api/cotizaciones/{id}` (campo `ventas`)
+- El estado de la cotización debe actualizarse manualmente si se requiere (ej: cambiar a "aprobada" o "convertida")
+
+## Descuento de Stock
+
+Si `afecta_stock = true`, el sistema:
+
+1. Descuenta automáticamente el stock de cada producto
+2. Registra movimientos en `movimientos_stock` con tipo `salida`
+3. Marca `stock_real_descontado = true` en la venta
+
+Si prefieres gestionar el stock manualmente, establece `afecta_stock = false` y usa:
+- `GET /api/ventas/{id}/preview-descontar-stock` para previsualizar
+- `POST /api/ventas/{id}/descontar-stock` para descontar después
+
+## Códigos de Error
+
+<ResponseField name="422" type="error">
+  Errores de validación o cotización no encontrada
+</ResponseField>
+
+<ResponseField name="500" type="error">
+  Error interno al crear la venta
+</ResponseField>
+
+## Notas de Implementación
+
+- La venta NO se envía automáticamente a SUNAT. Usa `POST /api/comprobantes/enviar/{ventaId}` después de crearla.
+- Si la cotización tenía cuotas, NO se copian automáticamente. Debes crear las cuotas de venta por separado (tabla `dias_ventas`).
+- El campo `cotizacion_id` es opcional, pero recomendado para mantener trazabilidad.

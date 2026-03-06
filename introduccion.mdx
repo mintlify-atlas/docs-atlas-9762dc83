@@ -1,0 +1,142 @@
+---
+title: Introducción
+description: Sistema integral de facturación electrónica peruana que integra con SUNAT para gestión de ventas, compras, inventario y finanzas
+---
+
+<img
+  className="block rounded-lg"
+  src="https://media.brand.dev/69d705f4-5e9b-4d51-bd5f-4788b2d5c4d2.svg"
+  alt="Santo Domingo Facturación Electrónica"
+  style={{ maxWidth: '400px', margin: '2rem 0' }}
+/>
+
+# Bienvenido a Santo Domingo Facturación Electrónica
+
+Sistema completo de facturación electrónica diseñado específicamente para empresas peruanas, con integración directa con SUNAT para emitir facturas, boletas, notas de crédito/débito y guías de remisión electrónicas.
+
+## Características Principales
+
+<CardGroup cols={2}>
+  <Card title="Facturación SUNAT" icon="file-invoice" href="/modulos/facturacion">
+    Emisión de facturas y boletas electrónicas con envío directo a SUNAT
+  </Card>
+  <Card title="Guías Electrónicas" icon="truck" href="/modulos/guias-remision">
+    Guías de remisión remitente y transportista vía API GRE
+  </Card>
+  <Card title="Gestión de Inventario" icon="boxes-stacked" href="/modulos/inventario">
+    Control completo de stock con movimientos automáticos
+  </Card>
+  <Card title="Finanzas Integradas" icon="chart-line" href="/finanzas/caja">
+    Caja, bancos, cuentas por cobrar/pagar en un solo lugar
+  </Card>
+  <Card title="Cotizaciones" icon="file-contract" href="/modulos/cotizaciones">
+    Sistema de cotizaciones con conversión automática a ventas
+  </Card>
+  <Card title="Reportes y Analytics" icon="chart-bar" href="/guias/reportes-ventas">
+    Reportes detallados en Excel, PDF y formatos TXT contables
+  </Card>
+</CardGroup>
+
+## Módulos del Sistema
+
+<AccordionGroup>
+  <Accordion title="Facturación Electrónica" icon="file-invoice-dollar">
+    Emisión de facturas (01) y boletas (03) electrónicas con generación automática de XML, firma digital y envío a SUNAT. Incluye generación de códigos QR, PDFs personalizables y resumen diario para boletas.
+  </Accordion>
+  
+  <Accordion title="Notas de Crédito y Débito" icon="file-pen">
+    Emisión de notas de crédito (07) para anulaciones, descuentos o devoluciones, y notas de débito (08) para aumentos de valor. Vinculadas automáticamente al documento original.
+  </Accordion>
+  
+  <Accordion title="Guías de Remisión" icon="truck-fast">
+    Guías de remisión electrónicas (09) vía GRE API de SUNAT. Soporta guías de remitente y transportista con consulta asíncrona de tickets.
+  </Accordion>
+  
+  <Accordion title="Gestión de Compras" icon="shopping-cart">
+    Registro de compras con generación automática de cuentas por pagar, cronogramas de pago y control de días de crédito.
+  </Accordion>
+  
+  <Accordion title="Inventario y Stock" icon="warehouse">
+    Control de productos con movimientos automáticos en ventas y compras, ajustes de inventario, kardex y alertas de stock bajo.
+  </Accordion>
+  
+  <Accordion title="Módulo Financiero" icon="money-bill-wave">
+    Sistema completo de caja con apertura/cierre, arqueo de billetes, gestión de cuentas bancarias, métodos de pago configurables y reportes de utilidades.
+  </Accordion>
+</AccordionGroup>
+
+## Integración con SUNAT
+
+El sistema utiliza la biblioteca **Greenter** para comunicación con SUNAT:
+
+- **SOAP API**: Para facturas, boletas, notas de crédito/débito (envío sincrónico)
+- **GRE API REST**: Para guías de remisión electrónicas (envío asíncrono con tickets)
+- **Resumen Diario**: Para legalización de boletas ante SUNAT
+- **Comunicación de Baja**: Para anulación de documentos ya aceptados
+
+<Note>
+El sistema soporta tanto el ambiente de pruebas (BETA) como producción de SUNAT. Para pruebas, use el RUC `20000000001` con credenciales SOL `MODDATOS/moddatos`.
+</Note>
+
+## Stack Tecnológico
+
+<CardGroup cols={3}>
+  <Card title="Backend" icon="server">
+    Laravel 12 + PHP 8.2
+  </Card>
+  <Card title="Frontend" icon="browser">
+    React 19 + Vite + Tailwind CSS
+  </Card>
+  <Card title="Base de Datos" icon="database">
+    MySQL
+  </Card>
+</CardGroup>
+
+### Bibliotecas Principales
+
+- **greenter/lite**: Generación de XML y comunicación con SUNAT
+- **mpdf/mpdf**: Generación de PDFs para documentos tributarios
+- **chillerlan/php-qrcode**: Códigos QR para facturas electrónicas
+- **phpoffice/phpspreadsheet**: Exportación e importación de Excel
+- **Laravel Sanctum**: Autenticación API con tokens
+- **TanStack React Query**: Gestión de estado y caché en frontend
+
+## Arquitectura del Sistema
+
+El sistema sigue un patrón de arquitectura híbrida:
+
+- **Backend API RESTful**: Laravel gestiona la lógica de negocio, base de datos e integración con SUNAT
+- **Frontend React**: Componentes montados en vistas Blade (no es un SPA tradicional)
+- **Navegación**: Cargas de página completas, no enrutamiento del lado del cliente
+- **Servicios**: Capa de servicios para lógica de negocio compleja (`SunatService`, `ProductoService`, `CajaService`)
+
+<Info>
+Este proyecto es un fork de `factura_ilidesava` adaptado específicamente para Santo Domingo con una única empresa (`id_empresa = 1`) y esquema de colores personalizado (rojo #ef370f y crema #f79d72).
+</Info>
+
+## Próximos Pasos
+
+<CardGroup cols={2}>
+  <Card title="Inicio Rápido" icon="rocket" href="/inicio-rapido">
+    Instala y configura el sistema en minutos
+  </Card>
+  <Card title="Primera Venta" icon="cash-register" href="/guias/primera-venta">
+    Emite tu primera factura electrónica
+  </Card>
+  <Card title="Configurar SUNAT" icon="gear" href="/instalacion/certificados-sunat">
+    Configura certificados digitales y credenciales SOL
+  </Card>
+  <Card title="Referencia API" icon="code" href="/api/autenticacion/login">
+    Explora los endpoints disponibles
+  </Card>
+</CardGroup>
+
+## Soporte y Recursos
+
+- **Repositorio**: [github.com/Magus-Technologies/facturacion_santoDomingo](https://github.com/Magus-Technologies/facturacion_santoDomingo)
+- **SUNAT Documentación**: [cpe.sunat.gob.pe](https://cpe.sunat.gob.pe)
+- **Greenter Docs**: [greenter.dev](https://greenter.dev)
+
+<Warning>
+Este sistema está diseñado exclusivamente para empresas peruanas y cumple con las normativas de SUNAT para facturación electrónica según las resoluciones vigentes.
+</Warning>

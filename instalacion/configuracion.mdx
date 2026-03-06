@@ -1,0 +1,603 @@
+---
+title: Configuración de la Aplicación
+description: Configuración detallada del archivo .env y parámetros del sistema
+---
+
+## Archivo .env
+
+El archivo `.env` contiene todas las variables de configuración de la aplicación.
+
+<Steps>
+  <Step title="Copiar archivo de ejemplo">
+    ```bash
+    cp .env.example .env
+    ```
+    
+    <Info>
+    El comando `composer setup` hace esto automáticamente si el archivo no existe.
+    </Info>
+  </Step>
+
+  <Step title="Generar clave de aplicación">
+    ```bash
+    php artisan key:generate
+    ```
+    
+    Esto genera una clave segura en `APP_KEY` usada para encriptar datos.
+  </Step>
+
+  <Step title="Configurar variables">
+    Edita el archivo `.env` con tus valores específicos.
+  </Step>
+</Steps>
+
+## Configuración de Aplicación
+
+### Variables Básicas
+
+```bash .env
+APP_NAME="Santo Domingo Facturación"
+APP_ENV=local
+APP_KEY=base64:GENERADO_POR_ARTISAN
+APP_DEBUG=true
+APP_URL=http://localhost:8000
+```
+
+<Tabs>
+  <Tab title="APP_NAME">
+    Nombre de la aplicación que aparece en:
+    - Título del navegador
+    - Emails del sistema
+    - Notificaciones
+  </Tab>
+
+  <Tab title="APP_ENV">
+    Entorno de ejecución:
+    - `local` - Desarrollo local
+    - `staging` - Ambiente de pruebas
+    - `production` - Producción
+  </Tab>
+
+  <Tab title="APP_DEBUG">
+    <Warning>
+    En producción, **SIEMPRE** configura `APP_DEBUG=false` para no exponer información sensible en errores.
+    </Warning>
+    
+    - `true` - Muestra errores detallados (desarrollo)
+    - `false` - Oculta detalles de errores (producción)
+  </Tab>
+
+  <Tab title="APP_URL">
+    URL base de la aplicación:
+    - Desarrollo: `http://localhost:8000`
+    - Producción: `https://facturacion.tudominio.com`
+    
+    <Note>
+    Usa HTTPS en producción. Los certificados digitales SUNAT requieren conexiones seguras.
+    </Note>
+  </Tab>
+</Tabs>
+
+### Localización
+
+```bash .env
+APP_LOCALE=es
+APP_FALLBACK_LOCALE=es
+APP_FAKER_LOCALE=es_PE
+```
+
+<Info>
+El sistema está diseñado para **Perú** (es_PE). Usa códigos de moneda PEN, formato de RUC/DNI, y ubigeos peruanos.
+</Info>
+
+### Seguridad
+
+```bash .env
+BCRYPT_ROUNDS=12
+```
+
+Número de rondas para hashing de contraseñas. Mayor número = más seguro pero más lento.
+
+## Configuración de Base de Datos
+
+### MySQL (Recomendado)
+
+```bash .env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=factura_santoD
+DB_USERNAME=root
+DB_PASSWORD=tu_password_seguro
+```
+
+<Warning>
+**Importante**: El sistema usa MySQL por defecto. No uses SQLite en producción (solo para testing).
+</Warning>
+
+**Crear la base de datos:**
+
+```sql
+CREATE DATABASE factura_santoD 
+  CHARACTER SET utf8mb4 
+  COLLATE utf8mb4_unicode_ci;
+
+CREATE USER 'factura_user'@'localhost' 
+  IDENTIFIED BY 'password_seguro';
+
+GRANT ALL PRIVILEGES ON factura_santoD.* 
+  TO 'factura_user'@'localhost';
+
+FLUSH PRIVILEGES;
+```
+
+### SQLite (Solo Testing)
+
+```bash .env
+DB_CONNECTION=sqlite
+# DB_HOST, DB_PORT, etc. se ignoran en SQLite
+```
+
+El archivo de base de datos se crea automáticamente en `database/database.sqlite`.
+
+<Note>
+Los tests PHPUnit usan SQLite in-memory automáticamente (configurado en `phpunit.xml`).
+</Note>
+
+## Configuración de Cache y Sesiones
+
+### Cache
+
+```bash .env
+CACHE_STORE=database
+CACHE_PREFIX=
+```
+
+**Opciones disponibles:**
+
+<Tabs>
+  <Tab title="database">
+    Usa la tabla `cache` en MySQL.
+    
+    ```bash
+    php artisan cache:table
+    php artisan migrate
+    ```
+  </Tab>
+
+  <Tab title="redis">
+    Recomendado para producción con alto tráfico.
+    
+    ```bash .env
+    CACHE_STORE=redis
+    REDIS_HOST=127.0.0.1
+    REDIS_PASSWORD=null
+    REDIS_PORT=6379
+    REDIS_CLIENT=phpredis
+    ```
+  </Tab>
+
+  <Tab title="file">
+    Almacena cache en `storage/framework/cache/data/`.
+    
+    ```bash .env
+    CACHE_STORE=file
+    ```
+  </Tab>
+</Tabs>
+
+### Sesiones
+
+```bash .env
+SESSION_DRIVER=database
+SESSION_LIFETIME=120
+SESSION_ENCRYPT=false
+```
+
+- **SESSION_LIFETIME**: Tiempo en minutos antes de expirar sesión (120 = 2 horas)
+- **SESSION_ENCRYPT**: `true` para encriptar datos de sesión
+
+**Crear tabla de sesiones:**
+
+```bash
+php artisan session:table
+php artisan migrate
+```
+
+## Configuración de Cola (Queue)
+
+```bash .env
+QUEUE_CONNECTION=database
+```
+
+<Warning>
+La cola de trabajos es **obligatoria** para operaciones SUNAT asíncronas:
+- Resumen Diario (boletas)
+- Comunicación de Baja (anulaciones)
+- Guías de Remisión GRE (consulta de tickets)
+</Warning>
+
+**Crear tabla de jobs:**
+
+```bash
+php artisan queue:table
+php artisan migrate
+```
+
+**Ejecutar worker:**
+
+```bash
+# Desarrollo
+php artisan queue:listen --tries=1
+
+# Producción (con Supervisor)
+php artisan queue:work database --sleep=3 --tries=3 --max-time=3600
+```
+
+<Info>
+El comando `composer dev` inicia el queue worker automáticamente.
+</Info>
+
+## Configuración de Logs
+
+```bash .env
+LOG_CHANNEL=stack
+LOG_STACK=single
+LOG_DEPRECATIONS_CHANNEL=null
+LOG_LEVEL=debug
+```
+
+**Niveles de log:**
+
+- `debug` - Todos los mensajes (desarrollo)
+- `info` - Información general
+- `warning` - Advertencias
+- `error` - Errores (producción)
+
+**Ver logs en tiempo real:**
+
+```bash
+php artisan pail --timeout=0
+```
+
+**Archivos de log:**
+
+```
+storage/logs/
+├── laravel.log          # Log principal
+├── laravel-2024-03-06.log  # Log diario
+└── worker.log            # Log del queue worker
+```
+
+## Configuración de Mail
+
+```bash .env
+MAIL_MAILER=log
+MAIL_HOST=127.0.0.1
+MAIL_PORT=2525
+MAIL_USERNAME=null
+MAIL_PASSWORD=null
+MAIL_FROM_ADDRESS="noreply@santodomingo.com"
+MAIL_FROM_NAME="${APP_NAME}"
+```
+
+<Tabs>
+  <Tab title="log (Desarrollo)">
+    Guarda emails en `storage/logs/laravel.log` sin enviarlos.
+    
+    ```bash .env
+    MAIL_MAILER=log
+    ```
+  </Tab>
+
+  <Tab title="smtp (Producción)">
+    Envía emails reales via SMTP.
+    
+    ```bash .env
+    MAIL_MAILER=smtp
+    MAIL_HOST=smtp.gmail.com
+    MAIL_PORT=587
+    MAIL_USERNAME=tu-email@gmail.com
+    MAIL_PASSWORD=tu-app-password
+    MAIL_ENCRYPTION=tls
+    ```
+  </Tab>
+
+  <Tab title="ses (AWS)">
+    Usa Amazon SES para envío masivo.
+    
+    ```bash .env
+    MAIL_MAILER=ses
+    AWS_ACCESS_KEY_ID=
+    AWS_SECRET_ACCESS_KEY=
+    AWS_DEFAULT_REGION=us-east-1
+    ```
+  </Tab>
+</Tabs>
+
+## Configuración de Almacenamiento
+
+```bash .env
+FILESYSTEM_DISK=local
+```
+
+**Estructura de almacenamiento:**
+
+```
+storage/app/
+├── sunat/
+│   ├── xml/{ruc}/              # XMLs generados
+│   ├── cdr/{ruc}/              # CDRs de SUNAT
+│   └── certificados/          # Certificados digitales
+├── public/                   # Archivos públicos
+└── private/                  # Archivos privados
+```
+
+<Warning>
+**Importante**: Los directorios en `storage/app/sunat/` deben tener permisos de escritura:
+
+```bash
+chmod -R 775 storage/app/sunat
+chown -R www-data:www-data storage/app/sunat
+```
+</Warning>
+
+## Configuración SUNAT
+
+### Variables de Entorno
+
+```bash .env
+# Credenciales GRE (Guías de Remisión Electrónica)
+SUNAT_GRE_CLIENT_ID=tu_client_id_aqui
+SUNAT_GRE_CLIENT_SECRET=tu_client_secret_aqui
+
+# Tasa IGV (opcional, default 0.18)
+SUNAT_IGV=0.18
+```
+
+### Configuración de Empresa
+
+La configuración específica de la empresa se almacena en la base de datos:
+
+**Tabla `empresas`:**
+
+```sql
+id_empresa: 1
+ruc: 20612706702
+razon_social: Santo Domingo SAC
+direccion: Av. Principal 123, Lima
+ubigeo: 150101
+
+-- Credenciales SOL
+user_sol: 20612706702ADMINPE
+clave_sol: [encriptada]
+
+-- Modo de operación
+modo: beta  -- o 'production'
+```
+
+<Info>
+**Sistema monempresa**: Este fork solo usa `id_empresa = 1`. Todos los usuarios deben tener `id_empresa = 1`.
+</Info>
+
+### Modos de Operación
+
+<Tabs>
+  <Tab title="beta (Testing)">
+    Usa el ambiente de pruebas de SUNAT:
+    
+    - **RUC**: `20000000001` (automático)
+    - **Usuario SOL**: `MODDATOS` (automático)
+    - **Clave SOL**: `moddatos` (automático)
+    - **Endpoints**: `e-beta.sunat.gob.pe`
+    
+    <Note>
+    No necesitas configurar credenciales SOL para pruebas. El sistema usa valores de `config/sunat.php`.
+    </Note>
+  </Tab>
+
+  <Tab title="production">
+    Usa tus credenciales reales y endpoints de producción:
+    
+    - **RUC**: Tu RUC real
+    - **Usuario SOL**: Configurado en BD
+    - **Clave SOL**: Configurada en BD (encriptada)
+    - **Endpoints**: `e-factura.sunat.gob.pe`
+    
+    <Warning>
+    Los documentos emitidos en producción tienen **validez legal** ante SUNAT.
+    </Warning>
+  </Tab>
+</Tabs>
+
+## Configuración de Frontend (Vite)
+
+```bash .env
+VITE_APP_NAME="${APP_NAME}"
+VITE_BASE_URL=
+```
+
+### VITE_BASE_URL
+
+<Info>
+Permite instalar la aplicación en un subdirectorio.
+</Info>
+
+**Ejemplos:**
+
+<CodeGroup>
+```bash Raíz del dominio
+# https://facturacion.com/
+VITE_BASE_URL=
+```
+
+```bash Subdirectorio
+# https://ejemplo.com/facturacion/
+VITE_BASE_URL=/facturacion
+```
+</CodeGroup>
+
+**Uso en código:**
+
+```javascript
+import { baseUrl } from '@/lib/baseUrl';
+
+// Navegación
+window.location.href = baseUrl('/ventas');
+
+// Links
+<a href={baseUrl('/productos')}>Productos</a>
+
+// API calls
+fetch(baseUrl('/api/clientes'));
+```
+
+## Configuración de PHP
+
+Ajusta estos valores en `php.ini` para el sistema:
+
+```ini php.ini
+# Memoria para procesar archivos grandes
+memory_limit = 256M
+
+# Tamaño máximo de subida (certificados)
+upload_max_filesize = 10M
+post_max_size = 10M
+
+# Timeout para requests SUNAT
+max_execution_time = 120
+max_input_time = 120
+
+# Timezone Perú
+date.timezone = America/Lima
+
+# Extensiones requeridas
+extension=soap
+extension=xml
+extension=zip
+extension=curl
+extension=openssl
+```
+
+## Variables de Mantenimiento
+
+```bash .env
+APP_MAINTENANCE_DRIVER=file
+# APP_MAINTENANCE_STORE=database
+```
+
+**Activar modo mantenimiento:**
+
+```bash
+# Con mensaje personalizado
+php artisan down --message="Mantenimiento programado" --retry=60
+
+# Permitir IPs específicas
+php artisan down --allow=192.168.1.100 --allow=192.168.1.101
+
+# Desactivar
+php artisan up
+```
+
+## Archivo de Configuración Completo
+
+<Accordion title="Ver .env.example completo">
+```bash .env.example
+APP_NAME="Santo Domingo Facturación"
+APP_ENV=local
+APP_KEY=
+APP_DEBUG=true
+APP_URL=http://localhost:8000
+
+APP_LOCALE=es
+APP_FALLBACK_LOCALE=es
+APP_FAKER_LOCALE=es_PE
+
+APP_MAINTENANCE_DRIVER=file
+
+BCRYPT_ROUNDS=12
+
+LOG_CHANNEL=stack
+LOG_STACK=single
+LOG_DEPRECATIONS_CHANNEL=null
+LOG_LEVEL=debug
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=factura_santoD
+DB_USERNAME=root
+DB_PASSWORD=
+
+SESSION_DRIVER=database
+SESSION_LIFETIME=120
+SESSION_ENCRYPT=false
+SESSION_PATH=/
+SESSION_DOMAIN=null
+
+BROADCAST_CONNECTION=log
+FILESYSTEM_DISK=local
+QUEUE_CONNECTION=database
+
+CACHE_STORE=database
+
+MAIL_MAILER=log
+MAIL_HOST=127.0.0.1
+MAIL_PORT=2525
+MAIL_USERNAME=null
+MAIL_PASSWORD=null
+MAIL_FROM_ADDRESS="noreply@example.com"
+MAIL_FROM_NAME="${APP_NAME}"
+
+VITE_APP_NAME="${APP_NAME}"
+VITE_BASE_URL=
+
+SUNAT_GRE_CLIENT_ID=TU_ID_DE_PRUEBA
+SUNAT_GRE_CLIENT_SECRET=TU_SECRET_DE_PRUEBA
+SUNAT_IGV=0.18
+```
+</Accordion>
+
+## Validar Configuración
+
+Script para validar configuración:
+
+```bash
+php artisan config:clear
+php artisan config:cache
+php artisan optimize
+```
+
+**Verificar variables:**
+
+```bash
+php artisan tinker
+```
+
+```php
+>>> config('app.name')
+=> "Santo Domingo Facturación"
+
+>>> config('database.connections.mysql.database')
+=> "factura_santoD"
+
+>>> config('sunat.endpoints.facturacion.beta')
+=> "https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService"
+```
+
+## Próximos Pasos
+
+<CardGroup cols={2}>
+  <Card title="Base de Datos" icon="database" href="/instalacion/base-datos">
+    Configurar migraciones y seeders
+  </Card>
+  <Card title="Certificados SUNAT" icon="certificate" href="/instalacion/certificados-sunat">
+    Setup de certificados digitales
+  </Card>
+  <Card title="Arquitectura" icon="sitemap" href="/arquitectura">
+    Comprender la arquitectura del sistema
+  </Card>
+  <Card title="Inicio Rápido" icon="rocket" href="/inicio-rapido">
+    Guía de instalación rápida
+  </Card>
+</CardGroup>

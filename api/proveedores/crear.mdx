@@ -1,0 +1,234 @@
+---
+title: 'Crear Proveedor'
+api: 'POST /api/proveedores'
+description: 'Crea un nuevo proveedor para la empresa'
+---
+
+## Autenticación
+
+Este endpoint requiere autenticación mediante token Bearer y el permiso `proveedores.create`.
+
+## Parámetros del Body
+
+<ParamField body="ruc" type="string" required>
+  Número de RUC del proveedor. Debe ser único por empresa. Máximo 11 caracteres.
+</ParamField>
+
+<ParamField body="razon_social" type="string" required>
+  Razón social o nombre comercial del proveedor. Máximo 200 caracteres.
+</ParamField>
+
+<ParamField body="direccion" type="string" optional>
+  Dirección del proveedor. Máximo 100 caracteres.
+</ParamField>
+
+<ParamField body="telefono" type="string" optional>
+  Número de teléfono. Máximo 100 caracteres.
+</ParamField>
+
+<ParamField body="email" type="string" optional>
+  Correo electrónico válido. Máximo 150 caracteres.
+</ParamField>
+
+<ParamField body="departamento" type="string" optional>
+  Nombre del departamento. Máximo 100 caracteres.
+</ParamField>
+
+<ParamField body="provincia" type="string" optional>
+  Nombre de la provincia. Máximo 100 caracteres.
+</ParamField>
+
+<ParamField body="distrito" type="string" optional>
+  Nombre del distrito. Máximo 100 caracteres.
+</ParamField>
+
+<ParamField body="ubigeo" type="string" optional>
+  Código de ubigeo de 6 dígitos.
+</ParamField>
+
+## Ejemplo de Solicitud
+
+```bash
+curl -X POST \
+  https://tudominio.com/api/proveedores \
+  -H 'Authorization: Bearer TU_TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "ruc": "20123456789",
+    "razon_social": "DISTRIBUIDORA LIMA S.A.C.",
+    "direccion": "Av. Industrial 890",
+    "telefono": "01-2345678",
+    "email": "ventas@distribuidoralima.com",
+    "departamento": "Lima",
+    "provincia": "Lima",
+    "distrito": "Ate",
+    "ubigeo": "150103"
+  }'
+```
+
+## Respuesta
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Mensaje de confirmación: "Proveedor creado exitosamente"
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Datos del proveedor creado
+  
+  <Expandable title="Objeto Proveedor">
+    <ResponseField name="proveedor_id" type="integer">
+      ID único del proveedor recién creado
+    </ResponseField>
+    
+    <ResponseField name="ruc" type="string">
+      Número de RUC registrado
+    </ResponseField>
+    
+    <ResponseField name="razon_social" type="string">
+      Razón social registrada
+    </ResponseField>
+    
+    <ResponseField name="direccion" type="string">
+      Dirección del proveedor
+    </ResponseField>
+    
+    <ResponseField name="telefono" type="string">
+      Teléfono
+    </ResponseField>
+    
+    <ResponseField name="email" type="string">
+      Email
+    </ResponseField>
+    
+    <ResponseField name="departamento" type="string">
+      Departamento
+    </ResponseField>
+    
+    <ResponseField name="provincia" type="string">
+      Provincia
+    </ResponseField>
+    
+    <ResponseField name="distrito" type="string">
+      Distrito
+    </ResponseField>
+    
+    <ResponseField name="ubigeo" type="string">
+      Código de ubigeo
+    </ResponseField>
+    
+    <ResponseField name="id_empresa" type="integer">
+      ID de la empresa (asignado automáticamente del usuario autenticado)
+    </ResponseField>
+    
+    <ResponseField name="estado" type="integer">
+      Estado del proveedor (siempre 1 = activo al crear)
+    </ResponseField>
+    
+    <ResponseField name="created_at" type="string">
+      Fecha y hora de creación
+    </ResponseField>
+    
+    <ResponseField name="updated_at" type="string">
+      Fecha y hora de última actualización
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Respuesta Exitosa
+
+```json
+{
+  "success": true,
+  "message": "Proveedor creado exitosamente",
+  "data": {
+    "proveedor_id": 15,
+    "ruc": "20123456789",
+    "razon_social": "DISTRIBUIDORA LIMA S.A.C.",
+    "direccion": "Av. Industrial 890",
+    "telefono": "01-2345678",
+    "email": "ventas@distribuidoralima.com",
+    "departamento": "Lima",
+    "provincia": "Lima",
+    "distrito": "Ate",
+    "ubigeo": "150103",
+    "id_empresa": 1,
+    "estado": 1,
+    "created_at": "2024-03-05T16:45:00.000000Z",
+    "updated_at": "2024-03-05T16:45:00.000000Z"
+  }
+}
+```
+
+## Errores de Validación
+
+<ResponseField name="422" type="object">
+  Error de validación
+  ```json
+  {
+    "success": false,
+    "message": "Errores de validación",
+    "errors": {
+      "ruc": [
+        "El campo ruc es obligatorio"
+      ],
+      "razon_social": [
+        "El campo razon social es obligatorio"
+      ]
+    }
+  }
+  ```
+</ResponseField>
+
+## Validación de RUC Único
+
+El RUC debe ser único **por empresa**. Si ya existe un proveedor con el mismo RUC en la empresa:
+
+```json
+{
+  "success": false,
+  "message": "Errores de validación",
+  "errors": {
+    "ruc": [
+      "The ruc has already been taken."
+    ]
+  }
+}
+```
+
+## Asignación Automática de Empresa
+
+El campo `id_empresa` se asigna automáticamente desde el usuario autenticado:
+
+```php
+$data['id_empresa'] = $user->id_empresa;
+$data['estado'] = 1; // Siempre activo al crear
+```
+
+No es necesario (ni permitido) enviar estos campos en el body de la solicitud.
+
+## Flujo de Integración con SUNAT
+
+1. **Usuario ingresa RUC** en el formulario
+2. **Consultar API de SUNAT** para obtener datos del RUC
+3. **Autocompletar formulario** con razón social, dirección, ubigeo desde SUNAT
+4. **Llamar a este endpoint** con todos los datos para crear el proveedor
+
+## Códigos de Error
+
+<ResponseField name="422" type="object">
+  Error de validación (ver ejemplos arriba)
+</ResponseField>
+
+<ResponseField name="500" type="object">
+  Error interno del servidor
+  ```json
+  {
+    "success": false,
+    "message": "Error al crear proveedor: [mensaje específico]"
+  }
+  ```
+</ResponseField>

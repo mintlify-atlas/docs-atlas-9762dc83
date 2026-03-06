@@ -1,0 +1,268 @@
+---
+title: 'Crear Producto'
+api: 'POST /api/productos'
+---
+
+Crea un nuevo producto en el almacén especificado. Opcionalmente puede replicarse automáticamente a todas las empresas del sistema.
+
+## Autenticación
+
+Requiere token Bearer y permiso `productos.create`.
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  Token de autenticación Bearer
+</ParamField>
+
+<ParamField header="Content-Type" type="string" required>
+  `multipart/form-data` (si se incluye imagen) o `application/json`
+</ParamField>
+
+<ParamField header="X-Empresa-Activa" type="integer">
+  ID de la empresa activa (opcional, usa la empresa del usuario por defecto)
+</ParamField>
+
+## Body Parameters
+
+### Información Básica
+
+<ParamField body="nombre" type="string" required>
+  Nombre del producto (máx 255 caracteres)
+</ParamField>
+
+<ParamField body="descripcion" type="string">
+  Descripción detallada del producto
+</ParamField>
+
+<ParamField body="codigo" type="string">
+  Código interno del producto. Si no se proporciona, se genera automáticamente con formato `PROD-A{almacen}-{numero}`
+</ParamField>
+
+<ParamField body="cod_barra" type="string">
+  Código de barras del producto
+</ParamField>
+
+### Categorización
+
+<ParamField body="categoria_id" type="integer">
+  ID de la categoría del producto (debe existir en tabla `categorias`)
+</ParamField>
+
+<ParamField body="unidad_id" type="integer">
+  ID de la unidad de medida (debe existir en tabla `unidades`)
+  - Ejemplo: NIU (Unidad), KGM (Kilogramo), MTR (Metro)
+</ParamField>
+
+<ParamField body="almacen" type="string" required>
+  Almacén donde se registra el producto: `1` o `2`
+</ParamField>
+
+### Precios
+
+<ParamField body="precio" type="decimal" required>
+  Precio de venta unitario (incluye IGV)
+</ParamField>
+
+<ParamField body="precio_unidad" type="decimal">
+  Precio por unidad de medida
+</ParamField>
+
+<ParamField body="precio_mayor" type="decimal">
+  Precio para distribuidores/mayoristas
+</ParamField>
+
+<ParamField body="precio_menor" type="decimal">
+  Precio minorista
+</ParamField>
+
+<ParamField body="costo" type="decimal" required>
+  Costo de adquisición del producto
+</ParamField>
+
+<ParamField body="moneda" type="string" default="PEN">
+  Moneda: `PEN` (Soles) o `USD` (Dólares)
+</ParamField>
+
+### Stock
+
+<ParamField body="cantidad" type="integer" default="0">
+  Stock inicial del producto
+</ParamField>
+
+<ParamField body="stock_minimo" type="integer">
+  Stock mínimo de alerta
+</ParamField>
+
+<ParamField body="stock_maximo" type="integer">
+  Stock máximo recomendado
+</ParamField>
+
+### Configuración
+
+<ParamField body="codsunat" type="string" default="51121703">
+  Código del catálogo SUNAT de productos
+</ParamField>
+
+<ParamField body="usar_barra" type="boolean" default="false">
+  Si el producto utiliza código de barras
+</ParamField>
+
+<ParamField body="usar_multiprecio" type="boolean" default="false">
+  Si el producto tiene múltiples niveles de precio (mayor/menor)
+</ParamField>
+
+<ParamField body="imagen" type="file">
+  Imagen del producto (formatos: jpg, png, gif; máx 2MB)
+</ParamField>
+
+### Replicación Multi-Empresa
+
+<ParamField body="replicar_empresas" type="boolean" default="false">
+  Si es `true`, el producto se replica automáticamente a todas las empresas activas del sistema (excepto la actual). Solo se crea si no existe un producto con el mismo nombre en cada empresa.
+</ParamField>
+
+## Generación Automática de Código
+
+Si no se proporciona `codigo`, se genera automáticamente:
+
+- Formato: `PROD-A{almacen}-{numero}`
+- Ejemplo para almacén 1: `PROD-A1-00001`, `PROD-A1-00002`, etc.
+- Ejemplo para almacén 2: `PROD-A2-00001`, `PROD-A2-00002`, etc.
+- El número es secuencial por almacén y empresa
+
+## Respuesta Exitosa
+
+<ResponseField name="success" type="boolean">
+  `true` si el producto se creó exitosamente
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Mensaje de confirmación. Si `replicar_empresas = true`: "Producto creado y replicado a todas las empresas"
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Producto creado con sus relaciones (categoría y unidad)
+  
+  <Expandable title="Campos principales">
+    <ResponseField name="id_producto" type="integer">
+      ID del producto creado
+    </ResponseField>
+    
+    <ResponseField name="codigo" type="string">
+      Código generado o proporcionado
+    </ResponseField>
+    
+    <ResponseField name="nombre" type="string">
+      Nombre del producto
+    </ResponseField>
+    
+    <ResponseField name="precio" type="decimal">
+      Precio de venta
+    </ResponseField>
+    
+    <ResponseField name="costo" type="decimal">
+      Costo de adquisición
+    </ResponseField>
+    
+    <ResponseField name="cantidad" type="integer">
+      Stock actual
+    </ResponseField>
+    
+    <ResponseField name="almacen" type="string">
+      Almacén del producto
+    </ResponseField>
+    
+    <ResponseField name="categoria" type="object">
+      Información de la categoría
+    </ResponseField>
+    
+    <ResponseField name="unidad" type="object">
+      Información de la unidad de medida
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Solicitud
+
+```json
+{
+  "nombre": "Mouse Inalámbrico Logitech M720",
+  "descripcion": "Mouse inalámbrico multidispositivo con 3 botones personalizables",
+  "categoria_id": 15,
+  "unidad_id": 3,
+  "almacen": "1",
+  "precio": 118.00,
+  "precio_unidad": 118.00,
+  "precio_mayor": 110.00,
+  "precio_menor": 115.00,
+  "costo": 85.00,
+  "cantidad": 50,
+  "stock_minimo": 10,
+  "stock_maximo": 100,
+  "moneda": "PEN",
+  "codsunat": "51121703",
+  "usar_barra": false,
+  "usar_multiprecio": true,
+  "replicar_empresas": false
+}
+```
+
+## Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "message": "Producto creado exitosamente en ambos almacenes",
+  "data": {
+    "id_producto": 456,
+    "codigo": "PROD-A1-00123",
+    "nombre": "Mouse Inalámbrico Logitech M720",
+    "descripcion": "Mouse inalámbrico multidispositivo con 3 botones personalizables",
+    "precio": 118.00,
+    "precio_unidad": 118.00,
+    "precio_mayor": 110.00,
+    "precio_menor": 115.00,
+    "costo": 85.00,
+    "cantidad": 50,
+    "stock_minimo": 10,
+    "stock_maximo": 100,
+    "moneda": "PEN",
+    "almacen": "1",
+    "codsunat": "51121703",
+    "usar_barra": false,
+    "usar_multiprecio": true,
+    "estado": "1",
+    "imagen": null,
+    "id_empresa": 1,
+    "fecha_registro": "2026-03-06T15:30:45.000000Z",
+    "categoria": {
+      "id": 15,
+      "nombre": "PERIFÉRICOS"
+    },
+    "unidad": {
+      "id": 3,
+      "nombre": "UNIDAD",
+      "codigo": "NIU"
+    }
+  }
+}
+```
+
+## Códigos de Error
+
+<ResponseField name="422" type="error">
+  Errores de validación (campos requeridos, tipos incorrectos, etc.)
+</ResponseField>
+
+<ResponseField name="500" type="error">
+  Error interno al crear el producto
+</ResponseField>
+
+## Notas de Implementación
+
+- El campo `fecha_registro` se establece automáticamente con la fecha/hora actual
+- Si se sube una imagen, se guarda en `storage/app/public/productos/` con formato: `{timestamp}_{nombre_original}`
+- El estado del producto se establece automáticamente en `1` (Activo)
+- La replicación multi-empresa omite productos con el mismo nombre en las empresas destino
+- Para crear productos masivamente desde Excel, usa: `POST /api/productos/importar-lista`

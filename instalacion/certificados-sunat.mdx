@@ -1,0 +1,612 @@
+---
+title: Certificados SUNAT
+description: Configuración de certificados digitales, credenciales SOL y credenciales GRE para integración con SUNAT
+---
+
+## Certificado Digital
+
+El certificado digital es **obligatorio** para firmar electrónicamente los comprobantes XML antes de enviarlos a SUNAT.
+
+### Obtener Certificado Digital
+
+<Steps>
+  <Step title="Adquirir certificado">
+    Obtén un certificado digital de una entidad certificadora autorizada por INDECOPI/SUNAT:
+    
+    **Proveedores en Perú:**
+    - **eCert** (Gobierno Digital) - https://ecert.gob.pe
+    - **Certicamara** - https://www.certicamara.com/pe
+    - **Digicert** - https://www.digicert.com
+    
+    <Info>
+    El costo promedio es S/ 200 - S/ 400 anuales. El proceso demora 3-7 días hábiles.
+    </Info>
+  </Step>
+
+  <Step title="Documentos requeridos">
+    Para obtener el certificado necesitas:
+    
+    - Ficha RUC actualizada
+    - DNI del representante legal
+    - Poder vigente (si aplica)
+    - Correo electrónico corporativo
+    - Número de celular
+  </Step>
+
+  <Step title="Recibir certificado">
+    El certificado se entrega en formato **.pfx** o **.p12** con una contraseña de protección.
+    
+    <Warning>
+    **Guarda la contraseña del certificado**. La necesitarás para convertirlo a formato PEM.
+    </Warning>
+  </Step>
+</Steps>
+
+### Convertir Certificado a PEM
+
+El sistema requiere el certificado en formato **PEM** (texto plano).
+
+<Steps>
+  <Step title="Verificar formato actual">
+    ```bash
+    # Ver información del certificado
+    openssl pkcs12 -info -in certificado.pfx -noout
+    ```
+  </Step>
+
+  <Step title="Extraer certificado">
+    ```bash
+    openssl pkcs12 -in certificado.pfx -clcerts -nokeys -out cert.pem
+    ```
+    
+    Te pedirá la contraseña del archivo .pfx.
+  </Step>
+
+  <Step title="Extraer clave privada">
+    ```bash
+    openssl pkcs12 -in certificado.pfx -nocerts -nodes -out key.pem
+    ```
+    
+    <Note>
+    El flag `-nodes` (no DES) guarda la clave sin encriptar. Esto es necesario para que Laravel pueda usarla automáticamente.
+    </Note>
+  </Step>
+
+  <Step title="Combinar en un solo archivo">
+    ```bash
+    cat cert.pem key.pem > certificado-completo.pem
+    ```
+    
+    El archivo final debe contener:
+    ```
+    -----BEGIN CERTIFICATE-----
+    MIIFfTCCBGWgAwIBAgIQD...
+    ...
+    -----END CERTIFICATE-----
+    -----BEGIN PRIVATE KEY-----
+    MIIEvgIBADANBgkqhkiG9w0...
+    ...
+    -----END PRIVATE KEY-----
+    ```
+  </Step>
+</Steps>
+
+### Instalar Certificado en el Sistema
+
+<Tabs>
+  <Tab title="Certificado Global (Pruebas)">
+    Para **pruebas en beta**, coloca el certificado como:
+    
+    ```bash
+    storage/app/sunat/certificados/cert.pem
+    ```
+    
+    <Info>
+    Este certificado se usa para todas las empresas en modo beta con el RUC de prueba `20000000001`.
+    </Info>
+  </Tab>
+
+  <Tab title="Certificado por Empresa">
+    Para **producción**, nombra el certificado con el RUC de tu empresa:
+    
+    ```bash
+    storage/app/sunat/certificados/{TU_RUC}-cert.pem
+    ```
+    
+    **Ejemplo:**
+    ```bash
+    storage/app/sunat/certificados/20612706702-cert.pem
+    ```
+    
+    <Note>
+    El sistema busca primero el certificado específico del RUC. Si no existe, usa el global.
+    </Note>
+  </Tab>
+</Tabs>
+
+**Permisos del archivo:**
+
+```bash
+chmod 600 storage/app/sunat/certificados/*.pem
+chown www-data:www-data storage/app/sunat/certificados/*.pem
+```
+
+<Warning>
+**Seguridad**: El certificado contiene tu clave privada. **NUNCA** lo subas a repositorios públicos o lo compartas.
+</Warning>
+
+### Verificar Certificado
+
+```bash
+# Ver información del certificado
+openssl x509 -in cert.pem -text -noout
+
+# Verificar fecha de expiración
+openssl x509 -in cert.pem -noout -enddate
+
+# Verificar que tiene clave privada
+grep "BEGIN PRIVATE KEY" certificado-completo.pem && echo "OK" || echo "Falta clave privada"
+```
+
+## Credenciales SOL
+
+Las credenciales SOL (SUNAT Operaciones en Línea) se usan para autenticación en los servicios SOAP de facturación.
+
+### Obtener Credenciales SOL
+
+<Steps>
+  <Step title="Ingresar a SUNAT">
+    1. Accede a https://www.sunat.gob.pe
+    2. Ingresa con tu Clave SOL (representante legal)
+    3. Ve a **SUNAT Operaciones en Línea** → **Factura Electrónica**
+  </Step>
+
+  <Step title="Registrar usuario secundario (opcional)">
+    Puedes crear un usuario secundario específico para el sistema:
+    
+    1. **SUNAT Operaciones** → **Usuarios y Contraseñas**
+    2. **Nuevo Usuario Secundario**
+    3. Asignar permisos de **Emisor Electrónico**
+    
+    <Info>
+    El usuario secundario tiene formato: `{RUC}{CODIGO}` (ej: `20612706702ADMINFE`)
+    </Info>
+  </Step>
+
+  <Step title="Anotar credenciales">
+    Necesitas:
+    - **RUC**: 11 dígitos
+    - **Usuario SOL**: RUC + código de usuario
+    - **Clave SOL**: Contraseña del usuario
+    
+    <Warning>
+    **No uses tu usuario principal**. Crea un usuario secundario dedicado para el sistema.
+    </Warning>
+  </Step>
+</Steps>
+
+### Configurar Credenciales en BD
+
+Las credenciales SOL se guardan **encriptadas** en la tabla `empresas`:
+
+<Tabs>
+  <Tab title="Desde Panel Admin">
+    1. Ingresa al sistema como administrador
+    2. **Configuración** → **Empresas**
+    3. Edita la empresa
+    4. Completa:
+       - **RUC**: 20612706702
+       - **Usuario SOL**: 20612706702ADMINFE
+       - **Clave SOL**: tu_clave_segura
+       - **Modo**: `production`
+  </Tab>
+
+  <Tab title="Desde Tinker">
+    ```bash
+    php artisan tinker
+    ```
+    
+    ```php
+    $empresa = App\Models\Empresa::find(1);
+    $empresa->ruc = '20612706702';
+    $empresa->user_sol = '20612706702ADMINFE';
+    $empresa->clave_sol = bcrypt('tu_clave_sol');
+    $empresa->modo = 'production';
+    $empresa->save();
+    ```
+  </Tab>
+
+  <Tab title="Desde SQL">
+    ```sql
+    UPDATE empresas SET
+        ruc = '20612706702',
+        user_sol = '20612706702ADMINFE',
+        clave_sol = '$2y$12$...',  -- Usa bcrypt
+        modo = 'production'
+    WHERE id_empresa = 1;
+    ```
+  </Tab>
+</Tabs>
+
+### Modo Beta vs Producción
+<Tabs>
+  <Tab title="Beta (Pruebas)">
+    Cuando `modo = 'beta'`, el sistema usa **automáticamente** las credenciales de prueba de SUNAT:
+    
+    ```php config/sunat.php
+    'beta' => [
+        'ruc' => '20000000001',
+        'usuario_sol' => 'MODDATOS',
+        'clave_sol' => 'moddatos',
+    ]
+    ```
+    
+    **Características:**
+    - No requiere credenciales reales
+    - Envía a `e-beta.sunat.gob.pe`
+    - Documentos **NO** tienen validez legal
+    - Puedes probar integración sin afectar producción
+    - CDRs de prueba
+    
+    <Info>
+    Perfecto para desarrollo y testing.
+    </Info>
+  </Tab>
+
+  <Tab title="Production">
+    Cuando `modo = 'production'`, usa las credenciales reales de la BD:
+    
+    ```php app/Services/SunatService.php
+    if ($empresa->modo !== 'production') {
+        $beta = config('sunat.beta');
+        $see->setClaveSOL($beta['ruc'], $beta['usuario_sol'], $beta['clave_sol']);
+    } else {
+        $see->setClaveSOL($empresa->ruc, $empresa->user_sol, $empresa->clave_sol);
+    }
+    ```
+    
+    **Características:**
+    - Usa tus credenciales reales
+    - Envía a `e-factura.sunat.gob.pe`
+    - Documentos **tienen validez legal**
+    - Consume tus series oficiales
+    - CDRs oficiales de SUNAT
+    
+    <Warning>
+    Solo cambia a producción cuando hayas probado exhaustivamente en beta.
+    </Warning>
+  </Tab>
+</Tabs>
+
+## Credenciales GRE (Guías de Remisión)
+
+La API de Guías de Remisión Electrónica (GRE) usa **OAuth2** para autenticación, con credenciales separadas de SOL.
+
+### Obtener Credenciales GRE
+
+<Steps>
+  <Step title="Acceder al portal GRE">
+    1. Ingresa a https://www.sunat.gob.pe con Clave SOL
+    2. **Factura Electrónica** → **Guía de Remisión Electrónica**
+    3. **Configuración** → **Credenciales de API**
+  </Step>
+
+  <Step title="Generar credenciales OAuth2">
+    1. Click en **Generar Cliente OAuth2**
+    2. Completa los datos:
+       - Nombre de aplicación: "Sistema Facturación Santo Domingo"
+       - URL de callback (no usado por este sistema)
+    3. Guarda las credenciales generadas:
+       - **Client ID**: 32 caracteres alfanuméricos
+       - **Client Secret**: 64 caracteres alfanuméricos
+    
+    <Warning>
+    El **Client Secret** solo se muestra una vez. Guárdalo en un lugar seguro.
+    </Warning>
+  </Step>
+
+  <Step title="Configurar en .env">
+    ```bash .env
+    SUNAT_GRE_CLIENT_ID=abc123def456...
+    SUNAT_GRE_CLIENT_SECRET=xyz789uvw012...
+    ```
+  </Step>
+</Steps>
+
+### Endpoints GRE
+
+El sistema usa diferentes endpoints según el ambiente:
+
+```php config/sunat.php
+'gre' => [
+    // Testing
+    'auth' => 'https://api-seguridad-test.sunat.gob.pe/v1',
+    'cpe' => 'https://api-cpe-test.sunat.gob.pe/v1',
+    
+    // Production (cambiar manualmente en código si es necesario)
+    // 'auth' => 'https://api-seguridad.sunat.gob.pe/v1',
+    // 'cpe' => 'https://api-cpe.sunat.gob.pe/v1',
+    
+    'client_id' => env('SUNAT_GRE_CLIENT_ID'),
+    'client_secret' => env('SUNAT_GRE_CLIENT_SECRET'),
+]
+```
+
+<Note>
+Actualmente el sistema usa endpoints de test. Para producción, actualiza las URLs en `config/sunat.php`.
+</Note>
+
+### Flujo de Autenticación GRE
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Auth as Auth API
+    participant CPE as CPE API
+    participant SUNAT
+
+    App->>Auth: POST /oauth/token (client_id, client_secret)
+    Auth->>App: access_token (JWT)
+    App->>CPE: POST /contribuyente/gem/comprobantes/enviar (+ token)
+    CPE->>SUNAT: Procesa guía
+    CPE->>App: ticket
+    App->>CPE: GET /contribuyente/gem/comprobantes/enviar/ticket/{ticket}
+    CPE->>App: CDR
+```
+
+**Código en SunatService:**
+
+```php app/Services/SunatService.php
+public function enviarGuiaRemision(GuiaRemision $guia): array
+{
+    // 1. Obtener token OAuth2
+    $authApi = new AuthApi();
+    $authApi->setClient(new GuzzleClient(), new Configuration([
+        'host' => config('sunat.endpoints.gre.auth')
+    ]));
+    
+    $token = $authApi->getToken(
+        config('sunat.endpoints.gre.client_id'),
+        config('sunat.endpoints.gre.client_secret')
+    );
+    
+    // 2. Enviar comprobante
+    $cpeApi = new CpeApi();
+    $cpeApi->getConfig()->setAccessToken($token->getAccessToken());
+    
+    $result = $cpeApi->enviarComprobante(
+        $empresa->ruc,
+        new CpeDocumentArchivo([
+            'archivo' => base64_encode($xml),
+            'nombre_archivo' => "{$ruc}-09-{$serie}-{$numero}.xml"
+        ])
+    );
+    
+    return [
+        'ticket' => $result->getTicket(),
+        'success' => true
+    ];
+}
+```
+
+## Configuración Completa
+
+### Estructura de Archivos
+
+```
+storage/app/sunat/
+├── certificados/
+│   ├── cert.pem                    # Certificado global (beta)
+│   └── 20612706702-cert.pem        # Certificado empresa (producción)
+├── xml/
+│   └── 20612706702/
+│       ├── 20612706702-01-F001-00000001.xml
+│       ├── 20612706702-03-B001-00000001.xml
+│       └── 20612706702-09-T001-00000001.xml
+└── cdr/
+    └── 20612706702/
+        ├── R-20612706702-01-F001-00000001.zip
+        ├── R-20612706702-03-B001-00000001.zip
+        └── R-20612706702-09-T001-00000001.zip
+```
+
+### Permisos Requeridos
+
+```bash
+# Dar permisos de escritura
+chmod -R 775 storage/app/sunat
+
+# Owner correcto (usuario del servidor web)
+chown -R www-data:www-data storage/app/sunat
+
+# Solo lectura para certificados
+chmod 600 storage/app/sunat/certificados/*.pem
+```
+
+## Verificar Configuración
+
+### Test de Certificado
+
+```php
+php artisan tinker
+```
+
+```php
+$empresa = App\Models\Empresa::find(1);
+$service = new App\Services\SunatService();
+
+try {
+    $cert = $service->getCertificate($empresa);
+    echo "Certificado cargado: " . strlen($cert) . " bytes\n";
+    
+    // Verificar que tiene clave privada
+    if (strpos($cert, 'BEGIN PRIVATE KEY') !== false) {
+        echo "Clave privada encontrada \u2705\n";
+    } else {
+        echo "Falta clave privada \u274c\n";
+    }
+} catch (\Exception $e) {
+    echo "Error: " . $e->getMessage() . "\n";
+}
+```
+
+### Test de Credenciales SOL
+
+```php
+$see = $service->getSee($empresa, 'facturacion');
+echo "Endpoint: " . $service->getEndpoint($empresa, 'facturacion') . "\n";
+echo "Modo: " . $empresa->modo . "\n";
+```
+
+### Test de Credenciales GRE
+
+```php
+$clientId = config('sunat.endpoints.gre.client_id');
+$clientSecret = config('sunat.endpoints.gre.client_secret');
+
+echo "Client ID: " . substr($clientId, 0, 8) . "...\n";
+echo "Client Secret: " . (strlen($clientSecret) > 0 ? 'Configurado ✅' : 'Falta ❌') . "\n";
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Error: No se encontró certificado PEM">
+    ```
+    RuntimeException: No se encontró certificado PEM para la empresa 20612706702
+    ```
+    
+    **Soluciones:**
+    1. Verifica que el archivo existe:
+       ```bash
+       ls -la storage/app/sunat/certificados/
+       ```
+    2. Verifica el nombre:
+       - Beta: `cert.pem`
+       - Producción: `{RUC}-cert.pem`
+    3. Verifica permisos:
+       ```bash
+       chmod 600 storage/app/sunat/certificados/*.pem
+       ```
+  </Accordion>
+
+  <Accordion title="Error: El certificado no contiene clave privada">
+    ```
+    RuntimeException: The certificate is not signed
+    ```
+    
+    **Solución**: El archivo PEM debe contener tanto el certificado como la clave privada:
+    
+    ```bash
+    # Verificar contenido
+    grep -c "BEGIN CERTIFICATE" cert.pem  # Debe ser 1
+    grep -c "BEGIN PRIVATE KEY" cert.pem  # Debe ser 1
+    
+    # Si falta la clave, combinar:
+    cat cert.pem key.pem > certificado-completo.pem
+    ```
+  </Accordion>
+
+  <Accordion title="Error de autenticación SOL">
+    ```
+    SoapFault: El Usuario y/o Contraseña son incorrectos
+    ```
+    
+    **Soluciones:**
+    1. Verifica que el usuario SOL tiene formato correcto: `{RUC}{CODIGO}`
+    2. Verifica que la clave es correcta
+    3. Verifica que el usuario tiene permisos de **Emisor Electrónico**
+    4. Si estás en beta, verifica que `modo = 'beta'` en la BD
+  </Accordion>
+
+  <Accordion title="Error OAuth2 GRE">
+    ```
+    Unauthorized: invalid_client
+    ```
+    
+    **Soluciones:**
+    1. Verifica que las credenciales GRE están en `.env`:
+       ```bash
+       grep SUNAT_GRE .env
+       ```
+    2. Regenera las credenciales en el portal SUNAT
+    3. Verifica que no hay espacios extra en `.env`
+  </Accordion>
+
+  <Accordion title="Certificado expirado">
+    ```
+    RuntimeException: Certificate expired
+    ```
+    
+    **Solución**: Renueva el certificado digital:
+    
+    ```bash
+    # Verificar fecha de expiración
+    openssl x509 -in cert.pem -noout -enddate
+    ```
+    
+    Los certificados suelen vencer cada 1-2 años. Contacta a tu proveedor.
+  </Accordion>
+</AccordionGroup>
+
+## Seguridad
+
+<Warning>
+**IMPORTANTE**: Los certificados y credenciales son datos sensibles. Sigue estas prácticas:
+</Warning>
+
+<Steps>
+  <Step title="No subir a Git">
+    Añade al `.gitignore`:
+    ```gitignore
+    storage/app/sunat/certificados/*.pem
+    storage/app/sunat/certificados/*.pfx
+    .env
+    ```
+  </Step>
+
+  <Step title="Encriptar en backups">
+    Si haces backups, encripta los certificados:
+    ```bash
+    tar -czf backup.tar.gz storage/app/sunat/
+    gpg -c backup.tar.gz  # Pide contraseña
+    rm backup.tar.gz
+    ```
+  </Step>
+
+  <Step title="Rotar credenciales">
+    Cambia las credenciales SOL cada 6 meses:
+    1. Crea nuevo usuario SOL en SUNAT
+    2. Actualiza en la BD
+    3. Elimina usuario antiguo
+  </Step>
+
+  <Step title="Monitorear expiración">
+    Configura alertas para certificados próximos a expirar:
+    ```bash
+    # Script de monitoreo
+    openssl x509 -in cert.pem -noout -checkend $((30*86400))
+    if [ $? -eq 1 ]; then
+        echo "Certificado expira en menos de 30 días"
+        # Enviar alerta
+    fi
+    ```
+  </Step>
+</Steps>
+
+## Próximos Pasos
+
+<CardGroup cols={2}>
+  <Card title="Inicio Rápido" icon="rocket" href="/inicio-rapido">
+    Completa la instalación y prueba el sistema
+  </Card>
+  <Card title="Arquitectura" icon="sitemap" href="/arquitectura">
+    Comprende cómo funciona la integración SUNAT
+  </Card>
+  <Card title="Configuración" icon="gear" href="/instalacion/configuracion">
+    Configuración detallada del sistema
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference">
+    Endpoints de facturación electrónica
+  </Card>
+</CardGroup>

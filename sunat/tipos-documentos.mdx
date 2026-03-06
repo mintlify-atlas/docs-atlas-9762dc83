@@ -1,0 +1,353 @@
+---
+title: 'Tipos de Documentos SUNAT'
+description: 'Catálogo de documentos electrónicos y sus códigos'
+icon: 'file-invoice'
+---
+
+## Visión General
+
+SUNAT define códigos estandarizados para cada tipo de documento electrónico. El sistema gestiona facturas, boletas, notas y guías de remisión.
+
+<Info>
+Cada tipo de documento tiene reglas específicas de emisión, numeración y envío a SUNAT.
+</Info>
+
+## Documentos de Venta
+
+### 01 - Factura Electrónica
+
+<Card title="Factura" icon="file-invoice">
+  **Uso**: Ventas a empresas (contribuyentes con RUC)
+  
+  **Características**:
+  - Permite deducción de IGV
+  - Envío sincrónico a SUNAT (respuesta inmediata)
+  - Serie: `F###` (ej: F001, F002)
+  - Cliente debe tener RUC
+</Card>
+
+**Generación en el sistema:**
+
+```php title="SunatService.php:178"
+$invoice = new Invoice();
+$invoice->setUblVersion('2.1')
+    ->setTipoOperacion('0101')
+    ->setTipoDoc('01')              // Código SUNAT para factura
+    ->setSerie($venta->serie)       // F001, F002, etc.
+    ->setCorrelativo((string) $venta->numero)
+    ->setFechaEmision($this->fechaParaGreenter($venta->fecha_emision))
+    ->setTipoMoneda($venta->tipo_moneda ?? 'PEN')
+    ->setCompany($company)
+    ->setClient($client);
+```
+
+### 03 - Boleta de Venta Electrónica
+
+<Card title="Boleta" icon="receipt">
+  **Uso**: Ventas a consumidores finales (personas sin RUC)
+  
+  **Características**:
+  - NO permite deducción de IGV
+  - Envío mediante Resumen Diario (asíncrono)
+  - Serie: `B###` (ej: B001, B002)
+  - Cliente puede tener DNI o ser "cliente varios"
+</Card>
+
+**Diferencias con factura:**
+
+```php
+// Boleta
+$invoice->setTipoDoc('03');
+$invoice->setSerie('B001');
+
+// Cliente puede ser genérico
+$client->setTipoDoc('0')      // Sin documento
+    ->setNumDoc('00000000')
+    ->setRznSocial('CLIENTES VARIOS');
+```
+
+<Warning>
+Las boletas deben enviarse a SUNAT mediante **Resumen Diario** al final del día. El envío individual no es aceptado.
+</Warning>
+
+### 07 - Nota de Crédito Electrónica
+
+<Card title="Nota de Crédito" icon="file-circle-minus">
+  **Uso**: Anulaciones, devoluciones o descuentos sobre documentos emitidos
+  
+  **Características**:
+  - Debe referenciar un documento previo (factura o boleta)
+  - Envío sincrónico a SUNAT
+  - Serie: `FC##` (facturas) o `BC##` (boletas)
+  - Requiere motivo de emisión
+</Card>
+
+**Generación:**
+
+```php title="SunatService.php:333"
+$note = new Note();
+$note->setUblVersion('2.1')
+    ->setTipoDoc('07')                          // Nota de crédito
+    ->setSerie($nota->serie)                    // FC01, BC01
+    ->setCorrelativo((string) $nota->numero)
+    ->setTipDocAfectado($nota->tipo_doc_afectado)  // '01' o '03'
+    ->setNumDocfectado($nota->serie_num_afectado)  // F001-00000123
+    ->setCodMotivo($nota->motivo->codigo_sunat)     // '01', '02', etc.
+    ->setDesMotivo($nota->descripcion_motivo);
+```
+
+**Motivos de emisión:**
+
+| Código | Descripción |
+|--------|-------------|
+| 01 | Anulación de la operación |
+| 02 | Anulación por error en el RUC |
+| 03 | Corrección por error en la descripción |
+| 04 | Descuento global |
+| 05 | Descuento por ítem |
+| 06 | Devolución total |
+| 07 | Devolución por ítem |
+| 08 | Bonificación |
+| 09 | Disminución en el valor |
+| 10 | Otros conceptos |
+
+### 08 - Nota de Débito Electrónica
+
+<Card title="Nota de Débito" icon="file-circle-plus">
+  **Uso**: Incrementos sobre documentos emitidos (intereses, penalidades)
+  
+  **Características**:
+  - Aumenta el valor de una factura o boleta previa
+  - Envío sincrónico a SUNAT
+  - Serie: `FD##` (facturas) o `BD##` (boletas)
+</Card>
+
+**Generación:**
+
+```php title="SunatService.php:460"
+$note = new Note();
+$note->setUblVersion('2.1')
+    ->setTipoDoc('08')                          // Nota de débito
+    ->setSerie($nota->serie)
+    ->setCorrelativo((string) $nota->numero)
+    ->setTipDocAfectado($nota->tipo_doc_afectado)
+    ->setNumDocfectado($nota->serie_num_afectado)
+    ->setCodMotivo($nota->motivo->codigo_sunat)
+    ->setDesMotivo($nota->descripcion_motivo);
+```
+
+## Documentos de Traslado
+
+### 09 - Guía de Remisión Remitente
+
+<Card title="Guía de Remisión" icon="truck">
+  **Uso**: Traslado de mercancías por el propietario
+  
+  **Características**:
+  - Versión 2022 (GRE REST API)
+  - Envío asíncrono con ticket
+  - Serie: `T###` (ej: T001)
+  - Requiere datos de transporte y conductor
+</Card>
+
+**Generación:**
+
+```php title="SunatService.php:632"
+$despatch = (new Despatch())
+    ->setVersion('2022')
+    ->setTipoDoc('09')                      // Guía de remisión remitente
+    ->setSerie($guia->serie)
+    ->setCorrelativo((string) $guia->numero)
+    ->setFechaEmision($fechaEmision)
+    ->setCompany($company)
+    ->setDestinatario($destinatario)
+    ->setEnvio($shipment)
+    ->setDetails($details);
+```
+
+### 31 - Guía de Remisión Transportista
+
+<Card title="Guía Transportista" icon="truck-fast">
+  **Uso**: Traslado de mercancías por un transportista tercero
+  
+  **Características**:
+  - Emitida por la empresa de transporte
+  - Requiere datos del remitente
+  - Serie: `T###`
+</Card>
+
+**Generación:**
+
+```php title="SunatService.php:728"
+$despatch = (new Despatch())
+    ->setVersion('2022')
+    ->setTipoDoc('31')                      // Guía transportista
+    ->setSerie($guia->serie)
+    ->setCorrelativo((string) $guia->numero)
+    ->setTercero($remitente)                // Quién envía la mercancía
+    ->setDestinatario($destinatario)
+    ->setEnvio($shipment);
+```
+
+## Documentos de Resumen
+
+### RC - Resumen de Comprobantes (Resumen Diario)
+
+<Card title="Resumen Diario" icon="calendar-day">
+  **Uso**: Envío masivo de boletas emitidas en un día
+  
+  **Características**:
+  - Obligatorio para boletas
+  - Se envía al final del día
+  - Retorna ticket para consulta posterior
+  - Serie: `RC-YYYYMMDD-###`
+</Card>
+
+**Generación:**
+
+```php title="SunatService.php:1180"
+$summary = (new Summary())
+    ->setFecGeneracion(new \DateTime())              // Hoy
+    ->setFecResumen(\DateTime::createFromFormat('Y-m-d', $fechaResumen))  // Día de las boletas
+    ->setCorrelativo($correlativo)                   // 001, 002, ...
+    ->setCompany($company)
+    ->setDetails($details);                          // Array de boletas
+```
+
+### RA - Resumen de Anulaciones (Comunicación de Baja)
+
+<Card title="Comunicación de Baja" icon="ban">
+  **Uso**: Anular facturas o boletas ya enviadas a SUNAT
+  
+  **Características**:
+  - Para anular documentos sincrónicos (facturas)
+  - Retorna ticket
+  - Serie: `RA-YYYYMMDD-###`
+</Card>
+
+**Generación:**
+
+```php title="SunatService.php:1080"
+$voided = (new Voided())
+    ->setCorrelativo($correlativo)
+    ->setFecGeneracion(new \DateTime())
+    ->setFecComunicacion(new \DateTime())
+    ->setCompany($company)
+    ->setDetails($details);                          // Documentos a anular
+```
+
+## Nomenclatura de Series
+
+<CardGroup cols={2}>
+  <Card title="Facturas" icon="f">
+    - `F001`, `F002`, `F999`
+    - Comienzan con **F**
+    - 4 caracteres (letra + 3 dígitos)
+  </Card>
+  
+  <Card title="Boletas" icon="b">
+    - `B001`, `B002`, `B999`
+    - Comienzan con **B**
+    - 4 caracteres
+  </Card>
+  
+  <Card title="Notas de Crédito" icon="minus">
+    - `FC01`, `BC01` (facturas/boletas)
+    - 4 caracteres
+  </Card>
+  
+  <Card title="Guías" icon="truck">
+    - `T001`, `T002`
+    - Comienzan con **T**
+    - 4 caracteres
+  </Card>
+</CardGroup>
+
+## Formato de Nombres de Archivo
+
+SUNAT requiere un formato específico:
+
+```
+{RUC}-{TipoDoc}-{Serie}-{Numero}.xml
+```
+
+**Ejemplos:**
+
+```
+20612706702-01-F001-00000123.xml    # Factura
+20612706702-03-B001-00004567.xml    # Boleta
+20612706702-07-FC01-00000012.xml    # Nota de crédito
+20612706702-09-T001-00000089.xml    # Guía de remisión
+```
+
+**Generación automática:**
+
+```php title="SunatService.php:233"
+$nombreArchivo = $invoice->getName();  // Greenter genera el nombre
+// Resultado: "20612706702-01-F001-00000123"
+```
+
+## Consulta de Tipos de Documento
+
+La tabla `tipo_documentos` almacena los tipos disponibles:
+
+```sql
+CREATE TABLE tipo_documentos (
+    id_tipo_doc INT PRIMARY KEY,
+    descripcion VARCHAR(100),
+    cod_sunat VARCHAR(2),           -- '01', '03', '07', etc.
+    tipo VARCHAR(50),               -- 'factura', 'boleta', 'nota'
+    serie_formato VARCHAR(10),      -- 'F###', 'B###'
+    activo BOOLEAN
+);
+```
+
+**Datos iniciales:**
+
+```php
+DB::table('tipo_documentos')->insert([
+    ['descripcion' => 'Factura', 'cod_sunat' => '01', 'tipo' => 'factura', 'serie_formato' => 'F###'],
+    ['descripcion' => 'Boleta', 'cod_sunat' => '03', 'tipo' => 'boleta', 'serie_formato' => 'B###'],
+    ['descripcion' => 'Nota de Crédito', 'cod_sunat' => '07', 'tipo' => 'nota_credito', 'serie_formato' => 'FC##'],
+    ['descripcion' => 'Nota de Débito', 'cod_sunat' => '08', 'tipo' => 'nota_debito', 'serie_formato' => 'FD##'],
+    ['descripcion' => 'Guía de Remisión', 'cod_sunat' => '09', 'tipo' => 'guia', 'serie_formato' => 'T###'],
+]);
+```
+
+## Relación con Modelo de Datos
+
+```mermaid
+erDiagram
+    TipoDocumento ||--o{ Venta : "tipo"
+    Venta ||--o{ DetalleVenta : "tiene"
+    Venta ||--|| Cliente : "emitida a"
+    
+    TipoDocumento {
+        int id_tipo_doc PK
+        string descripcion
+        string cod_sunat
+        string tipo
+        string serie_formato
+    }
+    
+    Venta {
+        int id_venta PK
+        int id_tipo_doc FK
+        string serie
+        int numero
+        string estado_sunat
+    }
+```
+
+## Validación de Series
+
+El sistema valida que la serie coincida con el tipo de documento:
+
+```php
+$tipoDoc = TipoDocumento::where('cod_sunat', '01')->first();
+$serieFormato = $tipoDoc->serie_formato;  // 'F###'
+
+if (!preg_match('/^F\d{3}$/', $serie)) {
+    throw new \Exception('Serie inválida para factura. Formato esperado: F###');
+}
+```

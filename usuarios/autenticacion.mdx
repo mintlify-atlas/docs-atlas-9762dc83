@@ -1,0 +1,520 @@
+---
+title: 'Autenticación de Usuarios'
+description: 'Flujo de login, gestión de sesiones y autenticación con Laravel Sanctum'
+icon: 'user-check'
+---
+
+## Descripción General
+
+El sistema utiliza **Laravel Sanctum** para autenticación basada en tokens. Los usuarios pueden autenticarse con email o nombre de usuario, y reciben un token JWT válido por 8 horas.
+
+## Flujo de Autenticación
+
+<Steps>
+  <Step title="Usuario envía credenciales">
+    El cliente envía `user` (email o username) y `password` al endpoint `/api/login`.
+  </Step>
+  
+  <Step title="Validación de credenciales">
+    El servidor verifica:
+    - Usuario existe en la base de datos
+    - Contraseña coincide (bcrypt)
+    - Usuario no está deshabilitado
+  </Step>
+  
+  <Step title="Generación de token">
+    Si las credenciales son válidas:
+    - Se inicia sesión de Laravel (para exportaciones vía web)
+    - Se genera token Sanctum válido por 8 horas
+    - Se cargan empresas y permisos del usuario
+  </Step>
+  
+  <Step title="Respuesta al cliente">
+    El servidor responde con:
+    - Token de acceso
+    - Datos del usuario
+    - Empresas disponibles
+    - Permisos asignados
+  </Step>
+  
+  <Step title="Uso del token">
+    El cliente almacena el token y lo incluye en todas las peticiones:
+    ```
+    Authorization: Bearer {token}
+    ```
+  </Step>
+</Steps>
+
+## Modelo de Usuario
+
+### Tabla users
+
+```sql
+CREATE TABLE users (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(255) NOT NULL,              -- Nombre de usuario (login)
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password VARCHAR(255) NOT NULL,          -- Hash bcrypt
+  rol_id INT NOT NULL,                     -- FK a roles
+  id_empresa INT NOT NULL,                 -- FK a empresas
+  num_doc VARCHAR(20),                     -- DNI/RUC
+  nombres VARCHAR(255),
+  apellidos VARCHAR(255),
+  telefono VARCHAR(20),
+  estado BOOLEAN DEFAULT 1,
+  foto_perfil VARCHAR(255),
+  email_verified_at TIMESTAMP NULL,
+  remember_token VARCHAR(100),
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+  
+  FOREIGN KEY (rol_id) REFERENCES roles(rol_id),
+  FOREIGN KEY (id_empresa) REFERENCES empresas(id_empresa)
+);
+```
+
+### Relaciones del Modelo
+
+```php app/Models/User.php
+class User extends Authenticatable
+{
+    use HasApiTokens, HasFactory, Notifiable;
+
+    protected $fillable = [
+        'name', 'email', 'password', 'rol_id', 'id_empresa',
+        'num_doc', 'nombres', 'apellidos', 'telefono', 'estado', 'foto_perfil',
+    ];
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+        ];
+    }
+
+    public function empresa()
+    {
+        return $this->belongsTo(Empresa::class, 'id_empresa', 'id_empresa');
+    }
+
+    public function rol()
+    {
+        return $this->belongsTo(Rol::class, 'rol_id', 'rol_id');
+    }
+}
+```
+
+## Login Flexible
+
+El sistema acepta **email o nombre de usuario** en el campo `user`:
+
+```php app/Http/Controllers/Api/AuthController.php:26
+// Buscar usuario por email o name
+$user = User::where('email', $request->user)
+    ->orWhere('name', $request->user)
+    ->first();
+```
+
+Esto permite a los usuarios ingresar con:
+- Email: `juan.perez@empresa.com`
+- Username: `jperez`
+
+## Sesión Dual: Token + Session
+
+El sistema mantiene **dos tipos de sesión**:
+
+### 1. Token Sanctum (API)
+
+Usado para peticiones AJAX desde el frontend:
+
+```php app/Http/Controllers/Api/AuthController.php:49
+// Generar token con Sanctum (válido por 8 horas)
+$token = $user->createToken('auth_token', ['*'], now()->addHours(8))->plainTextToken;
+```
+
+### 2. Sesión Laravel (Web)
+
+Usada para rutas web como exportaciones de PDF:
+
+```php app/Http/Controllers/Api/AuthController.php:46
+// Iniciar sesión de Laravel (para exportaciones vía web)
+\Illuminate\Support\Facades\Auth::login($user);
+```
+
+<Info>
+Esto permite que las descargas de PDF (que abren en nueva pestaña) funcionen sin pasar el token por URL.
+</Info>
+
+## Carga de Datos en Login
+
+### Empresas Disponibles
+
+```php app/Http/Controllers/Api/AuthController.php:52
+$empresas = [];
+if ($user->rol_id == 1) {
+    // Admin: todas las empresas
+    $empresas = \App\Models\Empresa::where('estado', '1')
+        ->select('id_empresa', 'comercial', 'ruc', 'razon_social', 'logo', 'direccion')
+        ->get();
+} elseif ($user->id_empresa) {
+    // Usuario normal: solo su empresa
+    $empresa = \App\Models\Empresa::where('id_empresa', $user->id_empresa)
+        ->select('id_empresa', 'comercial', 'ruc', 'razon_social', 'logo', 'direccion')
+        ->first();
+    if ($empresa) {
+        $empresas = [$empresa];
+    }
+}
+```
+
+### Permisos del Usuario
+
+```php app/Http/Controllers/Api/AuthController.php:68
+$permissions = [];
+if ($user->rol_id == 1) {
+    // Admin tiene todos los permisos automáticamente
+    $permissions = \App\Models\Permission::pluck('name')->toArray();
+} elseif ($user->rol) {
+    // Otros roles: solo sus permisos asignados
+    $permissions = $user->rol->permissions->pluck('name')->toArray();
+}
+```
+
+## Gestión de Usuarios
+
+### Listar Usuarios
+
+```bash
+GET /api/users
+```
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://tu-dominio.com/api/users" \
+  -H "Authorization: Bearer {token}"
+```
+
+```json Respuesta
+{
+  "success": true,
+  "data": [
+    {
+      "id": 1,
+      "name": "admin",
+      "email": "admin@empresa.com",
+      "rol_id": 1,
+      "id_empresa": 1,
+      "created_at": "2024-01-15T10:30:00.000000Z",
+      "updated_at": "2024-01-15T10:30:00.000000Z",
+      "rol": {
+        "rol_id": 1,
+        "nombre": "Administrador"
+      },
+      "empresa": {
+        "id_empresa": 1,
+        "comercial": "Santo Domingo",
+        "ruc": "20612706702"
+      }
+    },
+    {
+      "id": 2,
+      "name": "vendedor1",
+      "email": "vendedor@empresa.com",
+      "rol_id": 2,
+      "id_empresa": 1,
+      "created_at": "2024-02-20T14:15:00.000000Z",
+      "updated_at": "2024-02-20T14:15:00.000000Z",
+      "rol": {
+        "rol_id": 2,
+        "nombre": "Vendedor"
+      },
+      "empresa": {
+        "id_empresa": 1,
+        "comercial": "Santo Domingo",
+        "ruc": "20612706702"
+      }
+    }
+  ]
+}
+```
+</CodeGroup>
+
+### Crear Usuario
+
+```bash
+POST /api/users
+```
+
+<ParamField body="name" type="string" required>
+  Nombre de usuario para login
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Email único del usuario
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Contraseña (mínimo 6 caracteres)
+</ParamField>
+
+<ParamField body="password_confirmation" type="string" required>
+  Confirmación de contraseña
+</ParamField>
+
+<ParamField body="rol_id" type="integer" required>
+  ID del rol asignado
+</ParamField>
+
+<ParamField body="id_empresa" type="integer" required>
+  ID de la empresa
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST "https://tu-dominio.com/api/users" \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "cajero1",
+    "email": "cajero@empresa.com",
+    "password": "password123",
+    "password_confirmation": "password123",
+    "rol_id": 3,
+    "id_empresa": 1
+  }'
+```
+
+```json Respuesta
+{
+  "success": true,
+  "message": "Usuario creado exitosamente",
+  "data": {
+    "id": 5,
+    "name": "cajero1",
+    "email": "cajero@empresa.com",
+    "rol_id": 3,
+    "id_empresa": 1,
+    "created_at": "2024-03-06T08:45:00.000000Z",
+    "updated_at": "2024-03-06T08:45:00.000000Z"
+  }
+}
+```
+</CodeGroup>
+
+### Actualizar Usuario
+
+```bash
+PUT /api/users/{id}
+```
+
+<Info>
+Todos los campos son opcionales. Solo se actualizan los campos enviados.
+</Info>
+
+<CodeGroup>
+```bash Cambiar rol
+curl -X PUT "https://tu-dominio.com/api/users/5" \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "rol_id": 4
+  }'
+```
+
+```bash Cambiar contraseña
+curl -X PUT "https://tu-dominio.com/api/users/5" \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "password": "nuevaPassword123",
+    "password_confirmation": "nuevaPassword123"
+  }'
+```
+
+```bash Actualizar múltiples campos
+curl -X PUT "https://tu-dominio.com/api/users/5" \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "cajero_principal",
+    "email": "cajero.principal@empresa.com",
+    "rol_id": 3
+  }'
+```
+</CodeGroup>
+
+### Eliminar Usuario
+
+```bash
+DELETE /api/users/{id}
+```
+
+<Warning>
+No se puede eliminar el propio usuario autenticado.
+</Warning>
+
+<CodeGroup>
+```bash cURL
+curl -X DELETE "https://tu-dominio.com/api/users/5" \
+  -H "Authorization: Bearer {token}"
+```
+
+```json Respuesta exitosa
+{
+  "success": true,
+  "message": "Usuario eliminado exitosamente"
+}
+```
+
+```json Intento de auto-eliminación
+{
+  "success": false,
+  "message": "No puedes eliminar tu propia cuenta"
+}
+```
+</CodeGroup>
+
+### Obtener Roles Disponibles
+
+```bash
+GET /api/users/roles
+```
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://tu-dominio.com/api/users/roles" \
+  -H "Authorization: Bearer {token}"
+```
+
+```json Respuesta
+{
+  "success": true,
+  "data": [
+    {
+      "rol_id": 1,
+      "nombre": "Administrador"
+    },
+    {
+      "rol_id": 2,
+      "nombre": "Vendedor"
+    },
+    {
+      "rol_id": 3,
+      "nombre": "Cajero"
+    },
+    {
+      "rol_id": 4,
+      "nombre": "Almacenero"
+    }
+  ]
+}
+```
+</CodeGroup>
+
+## Validaciones
+
+### Reglas de Validación
+
+| Campo | Regla | Descripción |
+|-------|-------|-------------|
+| name | required, string, max:255 | Nombre de usuario |
+| email | required, email, unique:users | Email único |
+| password | required, min:6, confirmed | Contraseña con confirmación |
+| rol_id | required, exists:roles,rol_id | Rol válido |
+| id_empresa | required, exists:empresas,id_empresa | Empresa válida |
+
+### Mensajes de Error
+
+```json Validación fallida
+{
+  "success": false,
+  "message": "Error de validación",
+  "errors": {
+    "email": [
+      "El email ya está en uso"
+    ],
+    "password": [
+      "La contraseña debe tener al menos 6 caracteres",
+      "Las contraseñas no coinciden"
+    ]
+  }
+}
+```
+
+## Seguridad
+
+### Hash de Contraseñas
+
+Las contraseñas se almacenan con **bcrypt**:
+
+```php
+$user->password = Hash::make($request->password);
+```
+
+### Verificación de Contraseña
+
+```php app/Http/Controllers/Api/AuthController.php:38
+if (!Hash::check($request->password, $user->password)) {
+    return response()->json([
+        'success' => false,
+        'message' => 'Contraseña incorrecta'
+    ], 401);
+}
+```
+
+### Tokens Sanctum
+
+- **Duración**: 8 horas por defecto
+- **Scopes**: `['*']` (todos los permisos)
+- **Revocación**: Se elimina al hacer logout
+
+### Middleware de Autenticación
+
+```php routes/api.php:24
+Route::middleware(['token.query', 'auth:sanctum'])->group(function () {
+    // Rutas protegidas
+});
+```
+
+El middleware `token.query` permite pasar el token como query parameter para PDFs:
+```
+/reporteNV/{id}?token={token}
+```
+
+## Mejores Prácticas
+
+<CardGroup cols={2}>
+  <Card title="Contraseñas Seguras" icon="lock">
+    Requiere contraseñas de al menos 8 caracteres con mayúsculas, minúsculas y números.
+  </Card>
+  
+  <Card title="Renovación de Tokens" icon="arrows-rotate">
+    Implementa refresh automático antes de que expire el token de 8 horas.
+  </Card>
+  
+  <Card title="Auditoría de Accesos" icon="list-check">
+    Registra intentos de login fallidos y accesos exitosos.
+  </Card>
+  
+  <Card title="Validación de Email" icon="envelope-circle-check">
+    Implementa verificación de email para nuevos usuarios.
+  </Card>
+</CardGroup>
+
+## Códigos de Error
+
+| Código | Mensaje | Causa |
+|--------|---------|-------|
+| 401 | Usuario no encontrado | El usuario no existe |
+| 401 | Contraseña incorrecta | Contraseña no coincide |
+| 401 | No autenticado | Token inválido o expirado |
+| 403 | No puedes eliminar tu propia cuenta | Intento de auto-eliminación |
+| 404 | Usuario no encontrado | ID de usuario inválido |
+| 422 | Error de validación | Datos inválidos |
+| 500 | Error al crear usuario | Error de base de datos |

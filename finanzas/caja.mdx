@@ -1,0 +1,388 @@
+---
+title: 'Gestión de Caja'
+description: 'Control de caja, apertura, cierre y arqueo diario'
+icon: 'cash-register'
+---
+
+## Visión General
+
+El módulo de Caja permite gestionar el efectivo y otros métodos de pago en punto de venta, con flujos completos de apertura, movimientos, arqueo y cierre de caja.
+
+<Info>
+El sistema soporta múltiples cajas por empresa con control granular de permisos por usuario.
+</Info>
+
+## Arquitectura del Módulo
+
+### Servicios Core
+
+El módulo de caja utiliza tres servicios principales con interfaces:
+
+```php title="CajaController.php:23"
+public function __construct(
+    private readonly CajaServiceInterface       $cajaService,
+    private readonly CajaSesionServiceInterface $sesionService,
+    private readonly CajaArqueoServiceInterface $arqueoService,
+) {}
+```
+
+<CardGroup cols={3}>
+  <Card title="CajaService" icon="database">
+    CRUD de cajas
+    Validaciones
+    Activación/Desactivación
+  </Card>
+  
+  <Card title="CajaSesionService" icon="clock">
+    Apertura de sesión
+    Cierre de sesión
+    Validación de estados
+  </Card>
+  
+  <Card title="CajaArqueoService" icon="calculator">
+    Cálculo de arqueo
+    Resumen por método de pago
+    Diferencias teoría vs real
+  </Card>
+</CardGroup>
+
+## Modelo de Datos
+
+### Tabla `cajas`
+
+```php title="Caja.php:15"
+protected $fillable = [
+    'id_empresa',
+    'nombre',
+    'descripcion',
+    'id_responsable',            // Usuario responsable de la caja
+    'id_usuario',                // Usuario que abrió la sesión actual
+    'id_usuario_cierre',         // Usuario que cerró
+    'id_usuario_validacion',     // Usuario que validó el cierre
+    'fecha_apertura',
+    'fecha_cierre',
+    'fecha_autorizacion_cierre',
+    'saldo_inicial',             // Monto inicial al abrir
+    'tipo_apertura',             // normal, especial, etc.
+    'total_teorico',             // Calculado: inicial + ingresos - egresos
+    'total_real',                // Conteo físico al cerrar
+    'diferencia',                // total_real - total_teorico
+    'tipo_cierre',
+    'tipo_diferencia',           // sobrante, faltante, exacto
+    'estado',                    // activa, inactiva, cerrada
+    'observaciones',
+    'observaciones_cierre',
+];
+```
+
+### Estados de Caja
+
+```php title="CajaEstadoEnum.php"
+enum CajaEstadoEnum: string
+{
+    case Activa = 'activa';      // Caja abierta y operativa
+    case Inactiva = 'inactiva';  // Caja cerrada temporalmente
+    case Cerrada = 'cerrada';    // Sesión cerrada (requiere nueva apertura)
+}
+```
+
+## API Endpoints
+
+### Crear Caja
+
+```php title="CajaController.php:42"
+POST /api/cajas
+```
+
+**Request:**
+
+```json
+{
+  "nombre": "Caja Principal",
+  "descripcion": "Caja para ventas mostrador",
+  "id_responsable": 5,
+  "metodos_pago": [1, 2, 3, 7]  // IDs de métodos de pago habilitados
+}
+```
+
+### Apertura de Caja
+
+```php title="CajaController.php:91"
+POST /api/cajas/{id}/abrir
+```
+
+**Request:**
+
+```json
+{
+  "saldo_inicial": 200.00,
+  "tipo_apertura": "normal",
+  "observaciones": "Apertura turno mañana",
+  "billetes": [
+    { "denominacion": 200, "cantidad": 1 },
+    { "denominacion": 100, "cantidad": 0 },
+    { "denominacion": 50, "cantidad": 0 },
+    { "denominacion": 20, "cantidad": 0 },
+    { "denominacion": 10, "cantidad": 0 }
+  ]
+}
+```
+
+<Warning>
+No se puede abrir una caja que ya tiene una sesión activa. Debe cerrarse primero.
+</Warning>
+
+### Registrar Movimiento
+
+```php title="CajaController.php:128"
+POST /api/cajas/{id}/movimientos
+```
+
+**Request:**
+
+```json
+{
+  "tipo": "Ingreso",  // Ingreso | Egreso
+  "monto": 50.00,
+  "concepto": "Gastos varios",
+  "descripcion": "Compra de útiles de oficina"
+}
+```
+
+**Validación:**
+
+```php title="CajaController.php:135"
+if ($caja->estado !== CajaEstadoEnum::Activa->value) {
+    return $this->unprocessable('La caja no está activa.');
+}
+```
+
+### Obtener Resumen de Arqueo
+
+```php title="CajaController.php:165"
+GET /api/cajas/{id}/resumen
+```
+
+**Respuesta:**
+
+```json
+{
+  "saldo_inicial": "200.00",
+  "total_ingresos": "1850.00",
+  "total_egresos": "120.00",
+  "saldo_teorico": "1930.00",
+  "saldo_real": "1925.00",
+  "diferencia": "-5.00",
+  "ventas_por_metodo": [
+    {
+      "metodo": "Efectivo",
+      "cantidad": 15,
+      "monto_total": "850.00"
+    },
+    {
+      "metodo": "Yape",
+      "cantidad": 8,
+      "monto_total": "450.00"
+    },
+    {
+      "metodo": "POS Visa",
+      "cantidad": 12,
+      "monto_total": "550.00"
+    }
+  ]
+}
+```
+
+### Obtener Caja Activa
+
+```php title="CajaController.php:150"
+GET /api/cajas/activa
+```
+
+Retorna la caja activa de la empresa del usuario autenticado.
+
+## Cálculo de Saldo Teórico
+
+El saldo teórico se calcula dinámicamente:
+
+```php title="Caja.php:118"
+public function calcularSaldoTeorico(): float
+{
+    $ingresos = $this->movimientos()->where('tipo', 'Ingreso')->sum('monto');
+    $egresos = $this->movimientos()->where('tipo', 'Egreso')->sum('monto');
+
+    return (float) $this->saldo_inicial + $ingresos - $egresos;
+}
+```
+
+<Info>
+Los ingresos por ventas se registran automáticamente al confirmar una venta en el sistema.
+</Info>
+
+## Relaciones de Base de Datos
+
+```mermaid
+erDiagram
+    Caja ||--o{ MovimientoCaja : "tiene"
+    Caja ||--o{ AperturaCajaBillete : "tiene"
+    Caja ||--o{ CierreCajaBillete : "tiene"
+    Caja ||--o{ AuditoriaCaja : "registra"
+    Caja ||--|| ArqueoDiario : "tiene"
+    Caja }o--o{ MetodoPago : "acepta"
+    
+    Caja {
+        int id_caja PK
+        int id_empresa FK
+        int id_responsable FK
+        decimal saldo_inicial
+        decimal total_teorico
+        decimal total_real
+        string estado
+    }
+    
+    MovimientoCaja {
+        int id_movimiento PK
+        int id_caja FK
+        int id_usuario FK
+        string tipo
+        decimal monto
+        string concepto
+    }
+```
+
+### Relación con Métodos de Pago
+
+```php title="Caja.php:98"
+public function metodosPago()
+{
+    return $this->belongsToMany(
+        MetodoPago::class,
+        'caja_metodos_pago',
+        'id_caja',
+        'id_metodo_pago'
+    )
+    ->withPivot('activo')
+    ->withTimestamps();
+}
+```
+
+Permite definir qué métodos de pago acepta cada caja (Efectivo, Yape, POS, Transferencia, etc.).
+
+## Permisos Granulares
+
+La tabla `permisos_caja` define permisos específicos por usuario:
+
+```php title="CajaController.php:209"
+GET /api/cajas/permisos/{usuario_id}
+```
+
+**Permisos disponibles:**
+
+- `puede_abrir_caja`
+- `puede_cerrar_caja`
+- `puede_autorizar_cierre`
+- `puede_rechazar_cierre`
+- `puede_registrar_movimientos`
+- `puede_ver_reportes`
+
+<Note>
+Estos permisos son independientes del sistema de roles general. Permiten control fino sobre quién puede hacer qué en las cajas.
+</Note>
+
+**Actualizar permisos:**
+
+```php title="CajaController.php:221"
+PUT /api/cajas/permisos/{usuario_id}
+```
+
+```json
+{
+  "puede_abrir_caja": true,
+  "puede_cerrar_caja": false,
+  "puede_autorizar_cierre": false,
+  "puede_rechazar_cierre": false,
+  "puede_registrar_movimientos": true,
+  "puede_ver_reportes": true
+}
+```
+
+## Auditoría
+
+Todos los eventos importantes se registran en `auditorias_caja`:
+
+```php title="CajaController.php:184"
+GET /api/cajas/{id}/auditoria
+```
+
+Eventos auditados:
+- Apertura de caja
+- Cierre de caja
+- Modificación de saldo inicial
+- Autorización/Rechazo de cierre
+- Cambios de estado
+
+## Integración con Frontend
+
+Componentes ubicados en:
+
+```
+resources/js/components/Finanzas/Caja/
+├── page.jsx              # Vista principal
+├── AperturaCajaModal.jsx # Modal de apertura
+├── CierreModal.jsx       # Modal de cierre
+├── ArqueoModal.jsx       # Modal de arqueo
+└── hooks/
+    ├── useCajaActiva.js
+    ├── useAbrirCaja.js
+    └── useArqueo.js
+```
+
+**Ejemplo de uso:**
+
+```javascript
+import { useCajaActiva, useAbrirCaja } from './hooks';
+
+const { data: cajaActiva } = useCajaActiva();
+
+const abrirMutation = useAbrirCaja();
+
+const handleAbrir = (datos) => {
+  abrirMutation.mutate({
+    id: cajaId,
+    saldo_inicial: datos.saldo_inicial,
+    billetes: datos.billetes,
+  });
+};
+```
+
+## Flujo de Trabajo Típico
+
+<Steps>
+  <Step title="Crear Caja">
+    Administrador crea una nueva caja y asigna un responsable
+  </Step>
+  
+  <Step title="Configurar Permisos">
+    Definir qué usuarios pueden abrir, cerrar y operar la caja
+  </Step>
+  
+  <Step title="Apertura Diaria">
+    Usuario con permiso abre la caja, registra saldo inicial y billetes
+  </Step>
+  
+  <Step title="Operaciones">
+    Registro de ventas automático, movimientos manuales (ingresos/egresos)
+  </Step>
+  
+  <Step title="Arqueo">
+    Consultar resumen en tiempo real: saldo teórico vs ventas por método
+  </Step>
+  
+  <Step title="Cierre">
+    Contar efectivo real, registrar diferencias, solicitar autorización si aplica
+  </Step>
+</Steps>
+
+<Tip>
+Use `GET /api/cajas/denominaciones` para obtener la lista de billetes y monedas peruanas para el conteo de apertura/cierre.
+</Tip>

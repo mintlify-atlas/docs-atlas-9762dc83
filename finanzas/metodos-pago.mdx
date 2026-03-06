@@ -1,0 +1,456 @@
+---
+title: 'Métodos de Pago'
+description: 'Configuración de métodos de pago y billeteras digitales'
+icon: 'credit-card'
+---
+
+## Visión General
+
+El módulo de Métodos de Pago permite configurar las formas de cobro disponibles: efectivo, tarjetas, billeteras digitales (Yape, Plin), transferencias bancarias, etc.
+
+<Info>
+Cada método de pago puede vincularse a una cuenta bancaria específica para facilitar la conciliación automática.
+</Info>
+
+## Modelo de Datos
+
+### Tabla `metodos_pago`
+
+```php title="MetodoPago.php:15"
+protected $fillable = [
+    'nombre',                  // Ej: "Yape", "POS Visa", "Efectivo"
+    'codigo',                  // Código interno: yape, pos_visa, efectivo
+    'descripcion',
+    'tipo',                    // efectivo, tarjeta, billetera, transferencia
+    'id_banco',                // Banco asociado (opcional)
+    'id_cuenta',               // Cuenta bancaria destino (opcional)
+    'es_efectivo',             // true/false
+    'requiere_referencia',     // Requiere número de operación
+    'requiere_comprobante',    // Requiere voucher/comprobante
+    'activo',
+];
+```
+
+### Tipos de Método de Pago
+
+<CardGroup cols={2}>
+  <Card title="Efectivo" icon="money-bill">
+    - No requiere banco ni cuenta
+    - Se deposita directamente en caja
+    - Sin comisiones
+  </Card>
+  
+  <Card title="Tarjeta" icon="credit-card">
+    - POS Visa, Mastercard, AMEX
+    - Vinculado a cuenta bancaria
+    - Puede tener comisión
+  </Card>
+  
+  <Card title="Billetera Digital" icon="mobile">
+    - Yape, Plin, Tunki
+    - Vinculado a cuenta bancaria
+    - Requiere referencia/operación
+  </Card>
+  
+  <Card title="Transferencia" icon="building-columns">
+    - Transferencia interbancaria
+    - Requiere número de operación
+    - Acreditación instantánea o diferida
+  </Card>
+</CardGroup>
+
+## API Endpoints
+
+### Listar Métodos de Pago
+
+```php title="MetodoPagoController.php:13"
+GET /api/metodos-pago
+```
+
+**Respuesta:**
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_metodo_pago": 1,
+      "nombre": "Efectivo",
+      "codigo": "efectivo",
+      "tipo": "efectivo",
+      "es_efectivo": true,
+      "requiere_referencia": false,
+      "requiere_comprobante": false,
+      "activo": true,
+      "banco": null,
+      "cuentaBancaria": null
+    },
+    {
+      "id_metodo_pago": 7,
+      "nombre": "Yape BCP",
+      "codigo": "yape",
+      "tipo": "billetera",
+      "es_efectivo": false,
+      "requiere_referencia": true,
+      "requiere_comprobante": true,
+      "activo": true,
+      "banco": {
+        "id_banco": 1,
+        "nombre": "Banco de Crédito del Perú",
+        "codigo_sunat": "003"
+      },
+      "cuentaBancaria": {
+        "id_cuenta": 15,
+        "numero_cuenta": "191-2345678-0-12",
+        "cci": "00219100234567801212"
+      }
+    },
+    {
+      "id_metodo_pago": 10,
+      "nombre": "POS Visa",
+      "codigo": "pos_visa",
+      "tipo": "tarjeta",
+      "es_efectivo": false,
+      "requiere_referencia": true,
+      "requiere_comprobante": false,
+      "activo": true,
+      "banco": {
+        "id_banco": 1,
+        "nombre": "Banco de Crédito del Perú"
+      },
+      "cuentaBancaria": {
+        "id_cuenta": 16,
+        "numero_cuenta": "191-9876543-0-21"
+      }
+    }
+  ]
+}
+```
+
+### Crear Método de Pago
+
+```php title="MetodoPagoController.php:30"
+POST /api/metodos-pago
+```
+
+**Request (Efectivo):**
+
+```json
+{
+  "nombre": "Efectivo",
+  "codigo": "efectivo",
+  "descripcion": "Pago en efectivo",
+  "tipo": "efectivo",
+  "es_efectivo": true,
+  "requiere_referencia": false,
+  "requiere_comprobante": false,
+  "activo": true
+}
+```
+
+**Request (Yape):**
+
+```json
+{
+  "nombre": "Yape BCP",
+  "codigo": "yape",
+  "descripcion": "Pagos vía Yape",
+  "tipo": "billetera",
+  "id_banco": 1,
+  "id_cuenta": 15,
+  "es_efectivo": false,
+  "requiere_referencia": true,
+  "requiere_comprobante": true,
+  "activo": true
+}
+```
+
+<Note>
+Cuando `es_efectivo` es `true`, el sistema ignora `id_banco` e `id_cuenta` automáticamente.
+</Note>
+
+**Lógica de validación:**
+
+```php title="MetodoPagoController.php:34"
+if ($data['es_efectivo'] ?? false) {
+    $data['id_banco']  = null;
+    $data['id_cuenta'] = null;
+}
+```
+
+### Actualizar Método de Pago
+
+```php title="MetodoPagoController.php:65"
+PUT /api/metodos-pago/{id}
+```
+
+### Eliminar Método de Pago
+
+```php title="MetodoPagoController.php:84"
+DELETE /api/metodos-pago/{id}
+```
+
+## Configuración por Empresa
+
+La tabla `configuracion_metodos_pago` permite personalizar cada método por empresa:
+
+```php
+protected $fillable = [
+    'id_empresa',
+    'id_metodo_pago',
+    'habilitado',              // Habilitar/deshabilitar
+    'comision',                // Comisión en porcentaje
+    'limite_minimo',           // Monto mínimo aceptado
+    'limite_maximo',           // Monto máximo aceptado
+    'requiere_comprobante',    // Override del global
+    'requiere_referencia',     // Override del global
+];
+```
+
+### Obtener Configuración de la Empresa
+
+```php title="MetodoPagoController.php:107"
+GET /api/metodos-pago/configuracion-empresa
+```
+
+**Respuesta:**
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_config": 5,
+      "id_empresa": 1,
+      "id_metodo_pago": 10,
+      "habilitado": true,
+      "comision": 2.5,
+      "limite_minimo": "10.00",
+      "limite_maximo": "5000.00",
+      "requiere_comprobante": false,
+      "requiere_referencia": true,
+      "metodo": {
+        "nombre": "POS Visa",
+        "tipo": "tarjeta"
+      }
+    }
+  ]
+}
+```
+
+### Guardar Configuración
+
+```php title="MetodoPagoController.php:129"
+POST /api/metodos-pago/configuracion-empresa
+```
+
+**Request:**
+
+```json
+{
+  "id_metodo_pago": 10,
+  "habilitado": true,
+  "comision": 2.5,
+  "limite_minimo": 10.00,
+  "limite_maximo": 5000.00,
+  "requiere_comprobante": false,
+  "requiere_referencia": true
+}
+```
+
+<Tip>
+La comisión se puede usar para calcular automáticamente el costo de procesar pagos con tarjeta.
+</Tip>
+
+## Relaciones de Base de Datos
+
+```mermaid
+erDiagram
+    MetodoPago }o--|| Banco : "puede tener"
+    MetodoPago }o--|| CuentaBancaria : "deposita en"
+    MetodoPago ||--o{ ConfiguracionMetodoPago : "tiene config"
+    MetodoPago }o--o{ Caja : "aceptado por"
+    MetodoPago ||--o{ BilleteraDigital : "puede ser"
+    
+    MetodoPago {
+        int id_metodo_pago PK
+        string nombre
+        string codigo
+        string tipo
+        int id_banco FK
+        int id_cuenta FK
+        boolean es_efectivo
+        boolean requiere_referencia
+        boolean activo
+    }
+    
+    ConfiguracionMetodoPago {
+        int id_config PK
+        int id_empresa FK
+        int id_metodo_pago FK
+        boolean habilitado
+        decimal comision
+        decimal limite_minimo
+        decimal limite_maximo
+    }
+```
+
+### Relación con Cajas
+
+```php title="MetodoPago.php:56"
+public function cajas()
+{
+    return $this->belongsToMany(
+        Caja::class,
+        'caja_metodos_pago',
+        'id_metodo_pago',
+        'id_caja'
+    )
+    ->withPivot('activo')
+    ->withTimestamps();
+}
+```
+
+Permite definir qué métodos de pago acepta cada caja.
+
+## Billeteras Digitales
+
+La tabla `billeteras_digitales` almacena números de billetera:
+
+```php
+protected $fillable = [
+    'id_metodo_pago',
+    'id_banco',
+    'numero',                  // Número de celular o cuenta
+    'titular',                 // Nombre del titular
+    'tipo_documento',          // DNI, RUC
+    'documento',
+    'activa',
+];
+```
+
+**Ejemplo: Registrar Yape empresarial**
+
+```php
+BilleteraDigital::create([
+    'id_metodo_pago' => 7,  // Yape
+    'id_banco' => 1,         // BCP
+    'numero' => '987654321',
+    'titular' => 'EMPRESA SAC',
+    'tipo_documento' => '6',
+    'documento' => '20612706702',
+    'activa' => true,
+]);
+```
+
+## Scope de Consulta
+
+```php title="MetodoPago.php:63"
+public function scopeActivo($query)
+{
+    return $query->where('activo', true);
+}
+```
+
+**Uso:**
+
+```php
+// Obtener solo métodos activos con sus cuentas
+$metodosActivos = MetodoPago::activo()
+    ->with(['banco', 'cuentaBancaria'])
+    ->orderBy('nombre')
+    ->get();
+```
+
+## Integración con Ventas
+
+Cuando se registra una venta, el sistema valida el método de pago:
+
+```php
+// Obtener método de pago de la venta
+$metodoPago = MetodoPago::find($venta->id_metodo_pago);
+
+if ($metodoPago->requiere_referencia && empty($venta->referencia_pago)) {
+    throw new \Exception('Este método de pago requiere número de referencia');
+}
+
+if (!$metodoPago->es_efectivo && $metodoPago->id_cuenta) {
+    // Registrar movimiento bancario automático
+    MovimientoBancario::create([
+        'id_cuenta' => $metodoPago->id_cuenta,
+        'tipo' => 'ingreso',
+        'monto' => $venta->total,
+        'concepto' => 'Venta ' . $venta->serie . '-' . $venta->numero,
+        'id_venta' => $venta->id_venta,
+    ]);
+}
+```
+
+## Componente React Reutilizable
+
+El sistema incluye un componente `MetodoPago.jsx` reutilizable:
+
+```javascript title="resources/js/components/shared/MetodoPago.jsx"
+import MetodoPago from '@/components/shared/MetodoPago';
+
+<MetodoPago
+  value={metodoPagoSeleccionado}
+  onChange={setMetodoPagoSeleccionado}
+  onReferenciaChange={setReferencia}
+  monto={total}
+  required
+/>
+```
+
+**Props:**
+- `value`: ID del método seleccionado
+- `onChange`: Callback al cambiar método
+- `onReferenciaChange`: Callback para el número de referencia
+- `monto`: Monto de la transacción (para validar límites)
+- `required`: Campo obligatorio
+
+## Métodos de Pago Comunes en Perú
+
+| Método | Tipo | Requiere Ref. | Banco |
+|--------|------|---------------|-------|
+| Efectivo | efectivo | No | - |
+| Yape | billetera | Sí | BCP |
+| Plin | billetera | Sí | Varios |
+| Tunki | billetera | Sí | Interbank |
+| POS Visa | tarjeta | Sí | Según POS |
+| POS Mastercard | tarjeta | Sí | Según POS |
+| Transferencia | transferencia | Sí | Según cuenta |
+
+<Info>
+Yape es exclusivo del BCP, mientras que Plin es interoperable entre múltiples bancos.
+</Info>
+
+## Integración con Frontend
+
+Componentes ubicados en:
+
+```
+resources/js/components/Finanzas/MetodosPago/
+├── page.jsx                  # Lista de métodos
+├── MetodoPagoForm.jsx        # Formulario crear/editar
+├── ConfiguracionEmpresa.jsx  # Configuración por empresa
+└── hooks/
+    ├── useMetodosPago.js
+    └── useConfiguracion.js
+```
+
+**Ejemplo de uso:**
+
+```javascript
+import { useMetodosPago } from './hooks';
+
+const { data: metodos } = useMetodosPago();
+
+const crearMetodo = useMutation({
+  mutationFn: (datos) => api.post('/metodos-pago', datos),
+  onSuccess: () => {
+    toast.success('Método de pago creado');
+    queryClient.invalidateQueries(['metodos-pago']);
+  },
+});
+```

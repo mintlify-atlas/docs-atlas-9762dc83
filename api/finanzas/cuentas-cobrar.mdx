@@ -1,0 +1,301 @@
+---
+title: 'Cuentas por Cobrar'
+api: 'GET /api/cuentas-por-cobrar'
+description: 'Gestión de cuentas por cobrar con control de cuotas, vencimientos y pagos'
+---
+
+## Autenticación
+
+Este endpoint requiere autenticación mediante token Bearer y el permiso `cuentas-cobrar.view`.
+
+## Listar Cuentas por Cobrar
+
+**GET** `/api/cuentas-por-cobrar`
+
+Retorna todas las cuotas de ventas a crédito con información del cliente y resumen financiero.
+
+### Parámetros de Query
+
+<ParamField query="estado" type="string" optional>
+  Filtrar por estado: 'P' (Pendiente), 'C' (Cancelada), 'V' (Vencida)
+</ParamField>
+
+<ParamField query="fecha_desde" type="date" optional>
+  Fecha de vencimiento desde (formato: Y-m-d)
+</ParamField>
+
+<ParamField query="fecha_hasta" type="date" optional>
+  Fecha de vencimiento hasta (formato: Y-m-d)
+</ParamField>
+
+<ParamField query="cliente" type="string" optional>
+  Buscar por nombre o documento del cliente (búsqueda parcial)
+</ParamField>
+
+### Respuesta
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Lista de cuotas pendientes de cobro
+  
+  <Expandable title="Objeto Cuota">
+    <ResponseField name="id_dia_venta" type="integer">
+      ID único de la cuota
+    </ResponseField>
+    
+    <ResponseField name="id_venta" type="integer">
+      ID de la venta asociada
+    </ResponseField>
+    
+    <ResponseField name="documento" type="string">
+      Número de documento (formato: SERIE-00000000)
+    </ResponseField>
+    
+    <ResponseField name="cliente" type="string">
+      Nombre o razón social del cliente
+    </ResponseField>
+    
+    <ResponseField name="cliente_documento" type="string">
+      Número de documento del cliente
+    </ResponseField>
+    
+    <ResponseField name="fecha_emision" type="date">
+      Fecha de emisión de la venta
+    </ResponseField>
+    
+    <ResponseField name="numero_cuota" type="integer">
+      Número de cuota (1, 2, 3...)
+    </ResponseField>
+    
+    <ResponseField name="fecha_vencimiento" type="date">
+      Fecha de vencimiento de la cuota
+    </ResponseField>
+    
+    <ResponseField name="monto_cuota" type="decimal">
+      Monto total de la cuota
+    </ResponseField>
+    
+    <ResponseField name="monto_pagado" type="decimal">
+      Monto ya pagado de la cuota
+    </ResponseField>
+    
+    <ResponseField name="saldo" type="decimal">
+      Saldo pendiente de pago
+    </ResponseField>
+    
+    <ResponseField name="estado" type="string">
+      Estado: 'P' (Pendiente), 'C' (Cancelada), 'V' (Vencida)
+    </ResponseField>
+    
+    <ResponseField name="fecha_pago" type="date">
+      Fecha del último pago (null si no hay pagos)
+    </ResponseField>
+    
+    <ResponseField name="observaciones" type="string">
+      Notas sobre los pagos realizados
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="resumen" type="object">
+  Resumen financiero de las cuentas por cobrar
+  
+  <Expandable title="Objeto Resumen">
+    <ResponseField name="total_pendiente" type="decimal">
+      Suma de todos los saldos pendientes
+    </ResponseField>
+    
+    <ResponseField name="total_vencido" type="decimal">
+      Suma de saldos de cuotas vencidas
+    </ResponseField>
+    
+    <ResponseField name="proximas_vencer" type="integer">
+      Cantidad de cuotas que vencen en los próximos 7 días
+    </ResponseField>
+    
+    <ResponseField name="total_cobrado_mes" type="decimal">
+      Total cobrado en el mes actual
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_dia_venta": 15,
+      "id_venta": 89,
+      "documento": "F001-00000089",
+      "cliente": "CORPORACION XYZ S.A.C.",
+      "cliente_documento": "20612706702",
+      "fecha_emision": "2024-02-15",
+      "numero_cuota": 1,
+      "fecha_vencimiento": "2024-03-15",
+      "monto_cuota": "2500.00",
+      "monto_pagado": "1000.00",
+      "saldo": "1500.00",
+      "estado": "P",
+      "fecha_pago": "2024-03-01",
+      "observaciones": "Pago parcial recibido"
+    },
+    {
+      "id_dia_venta": 16,
+      "id_venta": 89,
+      "documento": "F001-00000089",
+      "cliente": "CORPORACION XYZ S.A.C.",
+      "cliente_documento": "20612706702",
+      "fecha_emision": "2024-02-15",
+      "numero_cuota": 2,
+      "fecha_vencimiento": "2024-04-15",
+      "monto_cuota": "2500.00",
+      "monto_pagado": "0.00",
+      "saldo": "2500.00",
+      "estado": "P",
+      "fecha_pago": null,
+      "observaciones": null
+    },
+    {
+      "id_dia_venta": 8,
+      "id_venta": 72,
+      "documento": "F001-00000072",
+      "cliente": "COMERCIAL ANDES S.A.",
+      "cliente_documento": "20543210987",
+      "fecha_emision": "2024-01-20",
+      "numero_cuota": 3,
+      "fecha_vencimiento": "2024-02-28",
+      "monto_cuota": "1800.00",
+      "monto_pagado": "0.00",
+      "saldo": "1800.00",
+      "estado": "V",
+      "fecha_pago": null,
+      "observaciones": null
+    }
+  ],
+  "resumen": {
+    "total_pendiente": "45380.50",
+    "total_vencido": "8950.00",
+    "proximas_vencer": 5,
+    "total_cobrado_mes": "12340.00"
+  }
+}
+```
+
+## Registrar Pago de Cuota
+
+**POST** `/api/cuentas-por-cobrar/{id}/pagar` - Requiere permiso `cuentas-cobrar.edit`
+
+Registra un pago (total o parcial) de una cuota.
+
+### Parámetros del Body
+
+<ParamField body="monto_pagado" type="decimal" required>
+  Monto del pago recibido (debe ser mayor a 0.01)
+</ParamField>
+
+<ParamField body="fecha_pago" type="date" required>
+  Fecha en que se recibió el pago (formato: Y-m-d)
+</ParamField>
+
+<ParamField body="observaciones" type="string" optional>
+  Notas sobre el pago (máximo 500 caracteres)
+</ParamField>
+
+### Ejemplo de Solicitud
+
+```bash
+curl -X POST \
+  https://tudominio.com/api/cuentas-por-cobrar/15/pagar \
+  -H 'Authorization: Bearer TU_TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "monto_pagado": 1500.00,
+    "fecha_pago": "2024-03-05",
+    "observaciones": "Pago mediante transferencia bancaria"
+  }'
+```
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "message": "Pago registrado exitosamente"
+}
+```
+
+### Lógica de Pago
+
+Cuando se registra un pago:
+
+1. Se suma el `monto_pagado` nuevo al `monto_pagado` existente
+2. Se recalcula el `saldo` = monto_cuota - monto_pagado_total
+3. Si el saldo llega a 0 o menos, la cuota cambia a estado 'C' (Cancelada)
+4. Los pagos parciales mantienen el estado 'P' (Pendiente) hasta cubrir el monto total
+
+## Estados de Cuotas
+
+- **P (Pendiente)** - Cuota no pagada o parcialmente pagada, aún no vencida
+- **C (Cancelada)** - Cuota totalmente pagada
+- **V (Vencida)** - Cuota pendiente con fecha de vencimiento pasada
+
+Los estados 'P' y 'V' se determinan automáticamente usando scopes del modelo `DiaVenta`:
+- `pendientes()` - Cuotas con estado 'P' y saldo > 0
+- `vencidas()` - Cuotas pendientes con fecha_vencimiento < hoy
+- `proximasVencer(7)` - Cuotas que vencen en los próximos 7 días
+
+## Exportar a Excel
+
+**GET** `/api/cuentas-por-cobrar/exportar-excel` - Requiere permiso `cuentas-cobrar.view`
+
+Genera un archivo Excel con todas las cuentas por cobrar filtradas.
+
+## Relación con Ventas
+
+Las cuentas por cobrar se generan automáticamente cuando se crea una venta a crédito:
+
+1. Al crear una venta con forma_pago = 'Credito'
+2. El sistema crea registros en la tabla `dias_ventas` según el plan de cuotas
+3. Cada cuota tiene: monto, fecha_vencimiento, estado inicial 'P'
+4. Solo las ventas con `estado = '1'` (activas) se consideran para cuentas por cobrar
+
+## Códigos de Error
+
+<ResponseField name="400" type="object">
+  Cuota ya cancelada
+  ```json
+  {
+    "success": false,
+    "message": "Esta cuota ya está cancelada"
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="404" type="object">
+  Cuota no encontrada
+  ```json
+  {
+    "success": false,
+    "message": "Cuota no encontrada"
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="422" type="object">
+  Error de validación
+  ```json
+  {
+    "success": false,
+    "message": "Error de validación",
+    "errors": {
+      "monto_pagado": ["El campo monto pagado es obligatorio"],
+      "fecha_pago": ["El campo fecha pago es obligatorio"]
+    }
+  }
+  ```
+</ResponseField>

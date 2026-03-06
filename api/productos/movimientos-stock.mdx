@@ -1,0 +1,321 @@
+---
+title: 'Consultar Movimientos de Stock'
+api: 'GET /api/movimientos-stock'
+---
+
+Obtiene el historial completo de movimientos de stock (entradas, salidas, ajustes) con trazabilidad de usuario, documento y motivo.
+
+## Autenticación
+
+Requiere token Bearer y permiso `productos.view`.
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  Token de autenticación Bearer
+</ParamField>
+
+## Query Parameters
+
+<ParamField query="id_producto" type="integer">
+  Filtrar por producto específico
+</ParamField>
+
+<ParamField query="tipo_movimiento" type="string">
+  Filtrar por tipo:
+  - `entrada`: Ingresos de stock (compras, ajustes positivos)
+  - `salida`: Salidas de stock (ventas, ajustes negativos)
+  - `ajuste`: Ajustes manuales
+</ParamField>
+
+<ParamField query="fecha_desde" type="string">
+  Fecha inicial del rango (formato: YYYY-MM-DD)
+</ParamField>
+
+<ParamField query="fecha_hasta" type="string">
+  Fecha final del rango (formato: YYYY-MM-DD)
+</ParamField>
+
+<ParamField query="tipo_documento" type="string">
+  Filtrar por tipo de documento origen:
+  - `compra`: Entrada por compra a proveedor
+  - `venta`: Salida por venta a cliente
+  - `anulacion_compra`: Reversión de stock por compra anulada
+  - `anulacion_venta`: Devolución de stock por venta anulada
+  - `ajuste_manual`: Ajuste de inventario
+</ParamField>
+
+<ParamField query="id_usuario" type="integer">
+  Filtrar por usuario que realizó el movimiento
+</ParamField>
+
+## Respuesta Exitosa
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Listado de movimientos ordenados por fecha descendente
+  
+  <Expandable title="Estructura de movimiento">
+    <ResponseField name="id_movimiento" type="integer">
+      ID único del movimiento
+    </ResponseField>
+    
+    <ResponseField name="id_producto" type="integer">
+      ID del producto afectado
+    </ResponseField>
+    
+    <ResponseField name="producto" type="object">
+      Información del producto
+      <Expandable title="Campos">
+        <ResponseField name="id_producto" type="integer">
+          ID del producto
+        </ResponseField>
+        <ResponseField name="codigo" type="string">
+          Código del producto
+        </ResponseField>
+        <ResponseField name="nombre" type="string">
+          Nombre del producto
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    
+    <ResponseField name="tipo_movimiento" type="string">
+      Tipo: `entrada`, `salida`, o `ajuste`
+    </ResponseField>
+    
+    <ResponseField name="cantidad" type="decimal">
+      Cantidad del movimiento (con 2 decimales)
+    </ResponseField>
+    
+    <ResponseField name="stock_anterior" type="decimal">
+      Stock antes del movimiento
+    </ResponseField>
+    
+    <ResponseField name="stock_nuevo" type="decimal">
+      Stock después del movimiento
+    </ResponseField>
+    
+    <ResponseField name="tipo_documento" type="string">
+      Tipo de documento que originó el movimiento:
+      - `compra`: Compra a proveedor
+      - `venta`: Venta a cliente
+      - `anulacion_compra`: Anulación de compra
+      - `anulacion_venta`: Anulación de venta
+      - `ajuste_manual`: Ajuste de inventario
+    </ResponseField>
+    
+    <ResponseField name="id_documento" type="integer">
+      ID del documento origen (compra, venta, etc.)
+    </ResponseField>
+    
+    <ResponseField name="documento_referencia" type="string">
+      Número del documento (ej: "F001-00000125")
+    </ResponseField>
+    
+    <ResponseField name="motivo" type="string">
+      Descripción del motivo del movimiento:
+      - "Compra a proveedor"
+      - "Venta a cliente"
+      - "Anulación de compra"
+      - "Anulación de venta"
+      - "Ajuste de inventario"
+      - Etc.
+    </ResponseField>
+    
+    <ResponseField name="observaciones" type="string">
+      Notas adicionales (opcional)
+    </ResponseField>
+    
+    <ResponseField name="id_almacen" type="integer">
+      ID del almacén
+    </ResponseField>
+    
+    <ResponseField name="id_empresa" type="integer">
+      ID de la empresa
+    </ResponseField>
+    
+    <ResponseField name="id_usuario" type="integer">
+      ID del usuario que realizó el movimiento
+    </ResponseField>
+    
+    <ResponseField name="usuario" type="object">
+      Información del usuario
+      <Expandable title="Campos">
+        <ResponseField name="id" type="integer">
+          ID del usuario
+        </ResponseField>
+        <ResponseField name="name" type="string">
+          Nombre del usuario
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    
+    <ResponseField name="fecha_movimiento" type="string">
+      Fecha y hora del movimiento (formato: YYYY-MM-DD HH:mm:ss)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_movimiento": 523,
+      "id_producto": 45,
+      "producto": {
+        "id_producto": 45,
+        "codigo": "PROD-A1-00045",
+        "nombre": "Laptop HP ProBook 450 G9"
+      },
+      "tipo_movimiento": "entrada",
+      "cantidad": 50.00,
+      "stock_anterior": 120.00,
+      "stock_nuevo": 170.00,
+      "tipo_documento": "compra",
+      "id_documento": 88,
+      "documento_referencia": "F001-00000125",
+      "motivo": "Compra a proveedor",
+      "observaciones": null,
+      "id_almacen": 1,
+      "id_empresa": 1,
+      "id_usuario": 3,
+      "usuario": {
+        "id": 3,
+        "name": "Carlos Mendoza"
+      },
+      "fecha_movimiento": "2026-03-06 10:45:23"
+    },
+    {
+      "id_movimiento": 524,
+      "id_producto": 45,
+      "producto": {
+        "id_producto": 45,
+        "codigo": "PROD-A1-00045",
+        "nombre": "Laptop HP ProBook 450 G9"
+      },
+      "tipo_movimiento": "salida",
+      "cantidad": 5.00,
+      "stock_anterior": 170.00,
+      "stock_nuevo": 165.00,
+      "tipo_documento": "venta",
+      "id_documento": 445,
+      "documento_referencia": "F001-00000245",
+      "motivo": "Venta a cliente",
+      "observaciones": null,
+      "id_almacen": 1,
+      "id_empresa": 1,
+      "id_usuario": 3,
+      "usuario": {
+        "id": 3,
+        "name": "Carlos Mendoza"
+      },
+      "fecha_movimiento": "2026-03-06 14:20:15"
+    },
+    {
+      "id_movimiento": 525,
+      "id_producto": 45,
+      "producto": {
+        "id_producto": 45,
+        "codigo": "PROD-A1-00045",
+        "nombre": "Laptop HP ProBook 450 G9"
+      },
+      "tipo_movimiento": "salida",
+      "cantidad": 50.00,
+      "stock_anterior": 165.00,
+      "stock_nuevo": 115.00,
+      "tipo_documento": "anulacion_compra",
+      "id_documento": 88,
+      "documento_referencia": "F001-00000125",
+      "motivo": "Anulación de compra",
+      "observaciones": null,
+      "id_almacen": 1,
+      "id_empresa": 1,
+      "id_usuario": 5,
+      "usuario": {
+        "id": 5,
+        "name": "Ana García"
+      },
+      "fecha_movimiento": "2026-03-07 09:15:42"
+    }
+  ]
+}
+```
+
+## Casos de Uso
+
+### Auditoría de Producto Específico
+
+```bash
+GET /api/movimientos-stock?id_producto=45
+```
+
+Devuelve el historial completo de un producto con stock_anterior/stock_nuevo para reconstruir el kardex.
+
+### Movimientos del Día
+
+```bash
+GET /api/movimientos-stock?fecha_desde=2026-03-06&fecha_hasta=2026-03-06
+```
+
+### Solo Entradas de Compras
+
+```bash
+GET /api/movimientos-stock?tipo_movimiento=entrada&tipo_documento=compra
+```
+
+### Movimientos de un Usuario
+
+```bash
+GET /api/movimientos-stock?id_usuario=3
+```
+
+## Tipos de Movimientos
+
+### Entradas (`tipo_movimiento = entrada`)
+
+- **Compra a proveedor** (`tipo_documento = compra`)
+  - Se crea automáticamente al registrar una compra
+  - Motivo: "Compra a proveedor"
+  - Stock aumenta: `stock_nuevo = stock_anterior + cantidad`
+
+- **Anulación de venta** (`tipo_documento = anulacion_venta`)
+  - Devuelve stock cuando se anula una venta
+  - Motivo: "Anulación de venta"
+
+### Salidas (`tipo_movimiento = salida`)
+
+- **Venta a cliente** (`tipo_documento = venta`)
+  - Solo si la venta tiene `afecta_stock = true`
+  - Motivo: "Venta a cliente"
+  - Stock disminuye: `stock_nuevo = stock_anterior - cantidad`
+
+- **Anulación de compra** (`tipo_documento = anulacion_compra`)
+  - Revierte stock cuando se anula una compra
+  - Motivo: "Anulación de compra"
+  - Stock disminuye: `stock_nuevo = max(0, stock_anterior - cantidad)`
+
+### Ajustes (`tipo_movimiento = ajuste`)
+
+- **Ajuste manual de inventario**
+  - Correcciones manuales de stock
+  - Puede ser entrada o salida según el ajuste
+
+## Códigos de Error
+
+<ResponseField name="500" type="error">
+  Error interno del servidor al obtener movimientos
+</ResponseField>
+
+## Notas de Implementación
+
+- Los movimientos se filtran automáticamente por `id_empresa` del usuario autenticado
+- Las relaciones con `producto` y `usuario` se cargan automáticamente (eager loading)
+- Los movimientos son inmutables: NO se pueden editar o eliminar una vez creados
+- Para reconstruir el kardex, usa los campos `stock_anterior` y `stock_nuevo`
+- El sistema garantiza la trazabilidad completa de cada cambio de stock

@@ -1,0 +1,450 @@
+---
+title: 'Estadísticas del Dashboard'
+api: 'GET /api/dashboard/stats'
+description: 'Estadísticas generales del negocio con comparación de períodos y KPIs principales'
+---
+
+## Autenticación
+
+Los endpoints del dashboard requieren autenticación mediante token Bearer. No requieren permisos específicos adicionales.
+
+## Estadísticas Generales
+
+**GET** `/api/dashboard/stats`
+
+Retorna los indicadores clave de rendimiento (KPIs) del negocio con comparación del período anterior.
+
+### Parámetros de Query
+
+<ParamField query="fecha_inicio" type="date" optional>
+  Fecha de inicio del período (formato: Y-m-d). Por defecto: hace 7 días
+</ParamField>
+
+<ParamField query="fecha_fin" type="date" optional>
+  Fecha de fin del período (formato: Y-m-d). Por defecto: hoy
+</ParamField>
+
+<ParamField query="empresa_id" type="integer" optional>
+  ID de la empresa a consultar. Por defecto: empresa del usuario autenticado
+</ParamField>
+
+### Respuesta
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  KPIs del período con comparaciones
+  
+  <Expandable title="Objeto Data">
+    <ResponseField name="ventas_totales" type="decimal">
+      Suma total de ventas en el período
+    </ResponseField>
+    
+    <ResponseField name="ingresos_netos" type="decimal">
+      Ingresos netos estimados (ventas * 0.95)
+    </ResponseField>
+    
+    <ResponseField name="ticket_promedio" type="decimal">
+      Promedio de monto por transacción
+    </ResponseField>
+    
+    <ResponseField name="total_transacciones" type="integer">
+      Número total de ventas realizadas
+    </ResponseField>
+    
+    <ResponseField name="cajas_abiertas" type="integer">
+      Número de cajas actualmente abiertas
+    </ResponseField>
+    
+    <ResponseField name="diferencias_pendientes" type="integer">
+      Número de cajas pendientes de validación de cierre
+    </ResponseField>
+    
+    <ResponseField name="cuentas_cobrar" type="integer">
+      Número de cuentas por cobrar pendientes (actualmente 0)
+    </ResponseField>
+    
+    <ResponseField name="total_metodos" type="integer">
+      Número total de métodos de pago configurados
+    </ResponseField>
+    
+    <ResponseField name="ventas_cambio" type="decimal">
+      Porcentaje de cambio en ventas vs período anterior
+    </ResponseField>
+    
+    <ResponseField name="ingresos_cambio" type="decimal">
+      Porcentaje de cambio en ingresos vs período anterior
+    </ResponseField>
+    
+    <ResponseField name="ticket_cambio" type="decimal">
+      Porcentaje de cambio en ticket promedio vs período anterior
+    </ResponseField>
+    
+    <ResponseField name="transacciones_cambio" type="decimal">
+      Porcentaje de cambio en número de transacciones vs período anterior
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "data": {
+    "ventas_totales": 45820.50,
+    "ingresos_netos": 43529.48,
+    "ticket_promedio": 285.13,
+    "total_transacciones": 162,
+    "cajas_abiertas": 2,
+    "diferencias_pendientes": 1,
+    "cuentas_cobrar": 0,
+    "total_metodos": 5,
+    "ventas_cambio": 15.3,
+    "ingresos_cambio": 15.3,
+    "ticket_cambio": -2.8,
+    "transacciones_cambio": 18.5
+  }
+}
+```
+
+## Ventas por Día
+
+**GET** `/api/dashboard/ventas-por-dia`
+
+Retorna las ventas diarias del período con comparación del período anterior.
+
+### Parámetros
+
+Mismos parámetros que `/api/dashboard/stats`.
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "fecha": "2024-03-01",
+      "total": 5420.50,
+      "total_anterior": 4850.00
+    },
+    {
+      "fecha": "2024-03-02",
+      "total": 6180.00,
+      "total_anterior": 5920.00
+    },
+    {
+      "fecha": "2024-03-03",
+      "total": 4950.00,
+      "total_anterior": 6100.00
+    }
+  ]
+}
+```
+
+**Uso:** Ideal para gráficos de líneas comparativas entre períodos.
+
+## Métodos de Pago
+
+**GET** `/api/dashboard/metodos-pago`
+
+Retorna la distribución de ventas por método de pago.
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "nombre": "Efectivo",
+      "total": 25480.00,
+      "cantidad_ventas": 95
+    },
+    {
+      "nombre": "Transferencia BCP",
+      "total": 15320.50,
+      "cantidad_ventas": 42
+    },
+    {
+      "nombre": "Tarjeta Visa",
+      "total": 5020.00,
+      "cantidad_ventas": 25
+    }
+  ]
+}
+```
+
+**Uso:** Gráficos de dona o barras mostrando preferencias de pago.
+
+## Top Productos
+
+**GET** `/api/dashboard/top-productos`
+
+Retorna los productos más vendidos por cantidad.
+
+### Parámetros Adicionales
+
+<ParamField query="limit" type="integer" optional>
+  Número de productos a retornar (por defecto: 5)
+</ParamField>
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "nombre": "Arroz Extra Granel x 50kg",
+      "cantidad": 245
+    },
+    {
+      "nombre": "Azúcar Rubia x 50kg",
+      "cantidad": 198
+    },
+    {
+      "nombre": "Aceite Vegetal x 1L",
+      "cantidad": 156
+    }
+  ]
+}
+```
+
+## Top Categorías
+
+**GET** `/api/dashboard/top-categorias`
+
+Retorna las categorías de productos más vendidas.
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "categoria": "Abarrotes",
+      "total_ventas": 85,
+      "monto_total": 28450.00,
+      "cantidad_total": 420
+    },
+    {
+      "categoria": "Lácteos",
+      "total_ventas": 62,
+      "monto_total": 12850.50,
+      "cantidad_total": 310
+    }
+  ]
+}
+```
+
+## Top Clientes
+
+**GET** `/api/dashboard/top-clientes`
+
+Retorna los clientes con mayor volumen de compras.
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "nombre": "CORPORACION XYZ S.A.C.",
+      "documento": "20612706702",
+      "total_compras": 25,
+      "monto_total": 45820.50,
+      "ticket_promedio": 1832.82
+    },
+    {
+      "nombre": "COMERCIAL ANDES S.A.",
+      "documento": "20543210987",
+      "total_compras": 18,
+      "monto_total": 32100.00,
+      "ticket_promedio": 1783.33
+    }
+  ]
+}
+```
+
+## Ventas por Hora
+
+**GET** `/api/dashboard/ventas-por-hora`
+
+Retorna la distribución de ventas por hora del día.
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "hora": 0,
+      "hora_label": "00:00",
+      "total_ventas": 0,
+      "monto_total": 0
+    },
+    {
+      "hora": 9,
+      "hora_label": "09:00",
+      "total_ventas": 12,
+      "monto_total": 3250.50
+    },
+    {
+      "hora": 10,
+      "hora_label": "10:00",
+      "total_ventas": 18,
+      "monto_total": 5420.00
+    }
+  ]
+}
+```
+
+**Uso:** Gráfico de barras mostrando horas pico de ventas.
+
+## Vendedores
+
+**GET** `/api/dashboard/vendedores`
+
+Retorna el rendimiento de cada vendedor.
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "vendedor": "María López",
+      "total_ventas": 85,
+      "monto_total": 28450.00,
+      "ticket_promedio": 334.71
+    },
+    {
+      "vendedor": "Juan Pérez",
+      "total_ventas": 77,
+      "monto_total": 17370.50,
+      "ticket_promedio": 225.46
+    }
+  ]
+}
+```
+
+## Stock Bajo
+
+**GET** `/api/dashboard/stock-bajo`
+
+Retorna productos con stock bajo o agotado.
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "nombre": "Arroz Extra Granel x 50kg",
+      "codigo": "ARR-001",
+      "cantidad": 0,
+      "stock_minimo": 10,
+      "diferencia": -10,
+      "urgente": true
+    },
+    {
+      "nombre": "Azúcar Rubia x 50kg",
+      "codigo": "AZU-002",
+      "cantidad": 5,
+      "stock_minimo": 15,
+      "diferencia": -10,
+      "urgente": false
+    }
+  ],
+  "total": 12
+}
+```
+
+## Cajas Pendientes
+
+**GET** `/api/dashboard/cajas-pendientes`
+
+Retorna cajas con cierre pendiente de validación.
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_caja": 5,
+      "vendedor": "Carlos Ramírez",
+      "apertura": 500.00,
+      "cierre": 5420.50,
+      "diferencia": -20.00
+    }
+  ]
+}
+```
+
+## Últimas Transacciones
+
+**GET** `/api/dashboard/ultimas-transacciones`
+
+Retorna las últimas ventas realizadas.
+
+### Parámetros
+
+<ParamField query="limit" type="integer" optional>
+  Número de transacciones a retornar (por defecto: 10)
+</ParamField>
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_venta": 245,
+      "serie": "F001",
+      "numero": 245,
+      "cliente": "CORPORACION XYZ S.A.C.",
+      "fecha": "2024-03-05T15:30:00.000000Z",
+      "monto": 1850.00,
+      "metodo": "Transferencia BCP",
+      "estado": "completada"
+    }
+  ]
+}
+```
+
+## Cálculo de Período Anterior
+
+El sistema calcula automáticamente el período anterior para comparaciones:
+
+- **Período actual:** `fecha_inicio` a `fecha_fin`
+- **Duración:** N días entre fecha_inicio y fecha_fin
+- **Período anterior:** (fecha_inicio - N días) a (fecha_inicio - 1 día)
+
+Ejemplo:
+- Actual: 2024-03-01 a 2024-03-07 (7 días)
+- Anterior: 2024-02-23 a 2024-02-29 (7 días)
+
+## Filtrado de Ventas Activas
+
+Todos los endpoints filtran automáticamente:
+- Solo ventas con `estado` activo (excluye anuladas: estado '2' o 'A')
+- Por empresa del usuario autenticado (o `empresa_id` especificado)
+
+## Notas de Rendimiento
+
+- Los cálculos de porcentaje de cambio evitan división por cero
+- Las ventas por hora generan un array completo de 0-23 horas (rellena con 0 si no hay datos)
+- Los totales se redondean a 2 decimales
+- Las cantidades se convierten explícitamente a enteros

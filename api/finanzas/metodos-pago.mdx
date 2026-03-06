@@ -1,0 +1,355 @@
+---
+title: 'Métodos de Pago'
+api: 'GET /api/metodos-pago'
+description: 'Configuración de métodos de pago con integración a bancos y cuentas bancarias'
+---
+
+## Autenticación
+
+Los endpoints de métodos de pago requieren autenticación mediante token Bearer.
+
+## Listar Métodos de Pago
+
+**GET** `/api/metodos-pago`
+
+Retorna todos los métodos de pago activos con información de banco y cuenta asociada.
+
+### Respuesta
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Lista de métodos de pago activos ordenados por nombre
+  
+  <Expandable title="Objeto Método de Pago">
+    <ResponseField name="id_metodo_pago" type="integer">
+      ID único del método de pago
+    </ResponseField>
+    
+    <ResponseField name="nombre" type="string">
+      Nombre del método de pago (ej: "Efectivo", "Tarjeta Visa", "Transferencia BCP")
+    </ResponseField>
+    
+    <ResponseField name="es_efectivo" type="boolean">
+      Indica si el método es efectivo (true) o electrónico (false)
+    </ResponseField>
+    
+    <ResponseField name="id_banco" type="integer">
+      ID del banco asociado (null para efectivo)
+    </ResponseField>
+    
+    <ResponseField name="id_cuenta" type="integer">
+      ID de la cuenta bancaria asociada (null para efectivo)
+    </ResponseField>
+    
+    <ResponseField name="activo" type="boolean">
+      Indica si el método está activo
+    </ResponseField>
+    
+    <ResponseField name="banco" type="object">
+      Información del banco (null si es_efectivo = true)
+    </ResponseField>
+    
+    <ResponseField name="cuentaBancaria" type="object">
+      Información de la cuenta bancaria (null si es_efectivo = true)
+      <Expandable title="Objeto Cuenta Bancaria">
+        <ResponseField name="id_cuenta" type="integer">
+          ID de la cuenta
+        </ResponseField>
+        <ResponseField name="numero_cuenta" type="string">
+          Número de cuenta
+        </ResponseField>
+        <ResponseField name="tipo_cuenta" type="string">
+          Tipo: 'Corriente' o 'Ahorros'
+        </ResponseField>
+        <ResponseField name="moneda" type="string">
+          Moneda: 'PEN', 'USD', 'EUR'
+        </ResponseField>
+        <ResponseField name="banco" type="object">
+          Datos del banco de la cuenta
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_metodo_pago": 1,
+      "nombre": "Efectivo",
+      "es_efectivo": true,
+      "id_banco": null,
+      "id_cuenta": null,
+      "activo": true,
+      "banco": null,
+      "cuentaBancaria": null
+    },
+    {
+      "id_metodo_pago": 2,
+      "nombre": "Transferencia BCP",
+      "es_efectivo": false,
+      "id_banco": 1,
+      "id_cuenta": 5,
+      "activo": true,
+      "banco": {
+        "id_banco": 1,
+        "nombre": "Banco de Crédito del Perú",
+        "codigo_sunat": "002"
+      },
+      "cuentaBancaria": {
+        "id_cuenta": 5,
+        "numero_cuenta": "19412345678901",
+        "tipo_cuenta": "Corriente",
+        "moneda": "PEN",
+        "banco": {
+          "id_banco": 1,
+          "nombre": "Banco de Crédito del Perú"
+        }
+      }
+    },
+    {
+      "id_metodo_pago": 3,
+      "nombre": "Tarjeta Visa",
+      "es_efectivo": false,
+      "id_banco": null,
+      "id_cuenta": null,
+      "activo": true,
+      "banco": null,
+      "cuentaBancaria": null
+    }
+  ]
+}
+```
+
+## Crear Método de Pago
+
+**POST** `/api/metodos-pago` - Requiere permiso `finanzas.create`
+
+### Parámetros del Body
+
+<ParamField body="nombre" type="string" required>
+  Nombre descriptivo del método de pago
+</ParamField>
+
+<ParamField body="es_efectivo" type="boolean" required>
+  Indica si es efectivo (true) o electrónico (false)
+</ParamField>
+
+<ParamField body="id_banco" type="integer" optional>
+  ID del banco (requerido si es_efectivo = false y tiene cuenta bancaria)
+</ParamField>
+
+<ParamField body="id_cuenta" type="integer" optional>
+  ID de la cuenta bancaria asociada (requerido si es_efectivo = false y se quiere vincular a cuenta)
+</ParamField>
+
+<ParamField body="activo" type="boolean" optional>
+  Estado del método (por defecto: true)
+</ParamField>
+
+### Ejemplo de Solicitud - Efectivo
+
+```bash
+curl -X POST \
+  https://tudominio.com/api/metodos-pago \
+  -H 'Authorization: Bearer TU_TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "nombre": "Efectivo",
+    "es_efectivo": true,
+    "activo": true
+  }'
+```
+
+### Ejemplo de Solicitud - Transferencia Bancaria
+
+```bash
+curl -X POST \
+  https://tudominio.com/api/metodos-pago \
+  -H 'Authorization: Bearer TU_TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "nombre": "Transferencia BCP",
+    "es_efectivo": false,
+    "id_banco": 1,
+    "id_cuenta": 5,
+    "activo": true
+  }'
+```
+
+### Lógica Automática
+
+Si `es_efectivo = true`, el sistema automáticamente establece:
+```php
+$data['id_banco'] = null;
+$data['id_cuenta'] = null;
+```
+
+Esto garantiza que los métodos de efectivo no tengan referencias bancarias.
+
+## Actualizar Método de Pago
+
+**PUT** `/api/metodos-pago/{id}` - Requiere permiso `finanzas.edit`
+
+La misma lógica de creación aplica para actualización.
+
+## Eliminar Método de Pago
+
+**DELETE** `/api/metodos-pago/{id}` - Requiere permiso `finanzas.delete`
+
+## Configuración por Empresa
+
+### Obtener Configuración
+
+**GET** `/api/metodos-pago/empresa/configuracion`
+
+Retorna la configuración de métodos de pago para la empresa del usuario autenticado.
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_configuracion": 1,
+      "id_empresa": 1,
+      "id_metodo_pago": 2,
+      "habilitado": true,
+      "comision": 2.5,
+      "limite_minimo": 10.00,
+      "limite_maximo": 50000.00,
+      "requiere_comprobante": true,
+      "requiere_referencia": true,
+      "metodo": {
+        "id_metodo_pago": 2,
+        "nombre": "Transferencia BCP"
+      }
+    }
+  ]
+}
+```
+
+### Guardar Configuración
+
+**POST** `/api/metodos-pago/empresa/configuracion` - Requiere permiso `finanzas.edit`
+
+Configura o actualiza la configuración de un método de pago para la empresa.
+
+#### Parámetros del Body
+
+<ParamField body="id_metodo_pago" type="integer" required>
+  ID del método de pago a configurar
+</ParamField>
+
+<ParamField body="habilitado" type="boolean" optional>
+  Indica si el método está habilitado para la empresa
+</ParamField>
+
+<ParamField body="comision" type="decimal" optional>
+  Porcentaje de comisión (debe ser mayor o igual a 0)
+</ParamField>
+
+<ParamField body="limite_minimo" type="decimal" optional>
+  Monto mínimo para usar este método (debe ser mayor o igual a 0)
+</ParamField>
+
+<ParamField body="limite_maximo" type="decimal" optional>
+  Monto máximo para usar este método (debe ser mayor o igual a 0)
+</ParamField>
+
+<ParamField body="requiere_comprobante" type="boolean" optional>
+  Indica si se debe adjuntar comprobante de pago
+</ParamField>
+
+<ParamField body="requiere_referencia" type="boolean" optional>
+  Indica si se debe ingresar número de referencia/operación
+</ParamField>
+
+#### Ejemplo de Solicitud
+
+```bash
+curl -X POST \
+  https://tudominio.com/api/metodos-pago/empresa/configuracion \
+  -H 'Authorization: Bearer TU_TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "id_metodo_pago": 2,
+    "habilitado": true,
+    "comision": 2.5,
+    "limite_minimo": 10.00,
+    "limite_maximo": 50000.00,
+    "requiere_comprobante": true,
+    "requiere_referencia": true
+  }'
+```
+
+El sistema usa `updateOrCreate`, por lo que crea o actualiza según exista la configuración.
+
+## Tipos de Métodos de Pago Comunes
+
+### Efectivo
+- `es_efectivo = true`
+- Sin banco ni cuenta asociada
+- Se registra en la caja directamente
+
+### Transferencia Bancaria
+- `es_efectivo = false`
+- Requiere `id_banco` y `id_cuenta`
+- Registra movimiento en cuenta bancaria
+
+### Tarjeta de Crédito/Débito
+- `es_efectivo = false`
+- Puede o no tener cuenta asociada según si se usa procesador de pagos
+- Generalmente requiere referencia (número de autorización)
+
+### Yape/Plin/Billeteras Digitales
+- `es_efectivo = false`
+- Puede vincularse a cuenta bancaria de empresa
+- Requiere número de operación
+
+## Relación con Otros Módulos
+
+- **Ventas** - Cada venta tiene un `id_tipo_pago` que referencia a metodos_pago
+- **Cajas** - Las cajas tienen métodos de pago asociados mediante la tabla `caja_metodos_pago`
+- **Dashboard** - El endpoint `/api/dashboard/metodos-pago` agrupa ventas por método de pago
+
+## Códigos de Error
+
+<ResponseField name="404" type="object">
+  Método de pago no encontrado
+  ```json
+  {
+    "success": false,
+    "message": "Método de pago no encontrado"
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="422" type="object">
+  Error de validación
+  ```json
+  {
+    "success": false,
+    "message": "Error de validación",
+    "errors": {
+      "id_metodo_pago": ["El campo id metodo pago es obligatorio"]
+    }
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="500" type="object">
+  Error interno del servidor
+  ```json
+  {
+    "success": false,
+    "message": "Error al obtener métodos de pago: [mensaje específico]"
+  }
+  ```
+</ResponseField>

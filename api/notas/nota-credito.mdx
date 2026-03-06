@@ -1,0 +1,439 @@
+---
+title: 'Nota de Crédito'
+description: 'Crear y enviar notas de crédito a SUNAT para anular o corregir comprobantes de pago'
+---
+
+## Descripción
+
+Las Notas de Crédito (tipo documento 07) se utilizan para anular o reducir el valor de facturas o boletas previamente emitidas. El sistema genera automáticamente la serie según el documento afectado:
+
+- **FC01**: Para notas de crédito que afectan Facturas (01)
+- **BC01**: Para notas de crédito que afectan Boletas (03)
+
+## Flujo de Trabajo
+
+1. **Crear nota de crédito**: `POST /api/nota-credito` - Genera el registro y XML firmado
+2. **Enviar a SUNAT**: `POST /api/nota-credito/{id}/enviar` - Envío sincrónico vía SOAP
+3. **Obtener CDR**: `GET /api/nota-credito/{id}/cdr` - Descarga la constancia de recepción
+
+Cuando una nota de crédito es aceptada por SUNAT, la venta original se marca automáticamente como anulada (`estado = 2`).
+
+## POST /api/nota-credito
+
+Crea una nueva nota de crédito asociada a una venta existente.
+
+### Request Body
+
+<ParamField body="id_venta" type="integer" required>
+  ID de la venta a afectar (factura o boleta existente)
+</ParamField>
+
+<ParamField body="motivo_id" type="integer" required>
+  ID del motivo de la nota de crédito. Obtener lista desde `GET /api/nota-credito/motivos`
+</ParamField>
+
+<ParamField body="descripcion_motivo" type="string">
+  Descripción personalizada del motivo (opcional, usa la descripción del motivo por defecto si se omite)
+</ParamField>
+
+### Motivos de Nota de Crédito (Catálogo SUNAT 09)
+
+| Código | Descripción |
+|--------|-------------|
+| 01 | Anulación de la operación |
+| 02 | Anulación por error en el RUC |
+| 03 | Corrección por error en la descripción |
+| 04 | Descuento global |
+| 05 | Descuento por ítem |
+| 06 | Devolución total |
+| 07 | Devolución por ítem |
+| 08 | Bonificación |
+| 09 | Disminución en el valor |
+| 10 | Otros conceptos |
+
+### Lógica del Servidor
+
+1. Valida que la venta exista y pertenezca a la empresa del usuario
+2. Determina la serie automáticamente:
+   - Si `tipo_doc_afectado = '01'` (Factura) → Serie **FC01**
+   - Si `tipo_doc_afectado = '03'` (Boleta) → Serie **BC01**
+3. Genera el número correlativo (máximo + 1) sincronizado con `documentos_empresas`
+4. Copia los montos de la venta original (subtotal, IGV, total)
+5. Genera el XML UBL 2.1 firmado digitalmente usando Greenter
+6. Calcula el hash CPE del XML
+7. Almacena el XML en `storage/app/sunat/xml/{ruc}/`
+
+### Response
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Objeto de la nota de crédito creada
+  
+  <Expandable title="Estructura de data">
+    <ResponseField name="id" type="integer">
+      ID interno de la nota de crédito
+    </ResponseField>
+    
+    <ResponseField name="serie" type="string">
+      Serie generada automáticamente (FC01 o BC01)
+    </ResponseField>
+    
+    <ResponseField name="numero" type="integer">
+      Número correlativo
+    </ResponseField>
+    
+    <ResponseField name="tipo_doc_afectado" type="string">
+      Código del documento afectado (01=Factura, 03=Boleta)
+    </ResponseField>
+    
+    <ResponseField name="serie_num_afectado" type="string">
+      Serie y número del documento afectado (ej: "F001-123")
+    </ResponseField>
+    
+    <ResponseField name="monto_total" type="decimal">
+      Monto total de la nota (copiado de la venta)
+    </ResponseField>
+    
+    <ResponseField name="moneda" type="string">
+      Código de moneda (PEN, USD)
+    </ResponseField>
+    
+    <ResponseField name="estado" type="string">
+      Estado actual: `pendiente`, `aceptado`, `rechazado`
+    </ResponseField>
+    
+    <ResponseField name="nombre_xml" type="string">
+      Nombre del archivo XML generado (formato: {RUC}-07-{SERIE}-{NUMERO})
+    </ResponseField>
+    
+    <ResponseField name="hash_cpe" type="string">
+      Hash SHA256 del XML firmado
+    </ResponseField>
+    
+    <ResponseField name="xml_url" type="string">
+      Ruta relativa al archivo XML en storage
+    </ResponseField>
+    
+    <ResponseField name="venta" type="object">
+      Datos de la venta afectada (incluye cliente y productos)
+    </ResponseField>
+    
+    <ResponseField name="motivo" type="object">
+      Datos del motivo seleccionado (código SUNAT y descripción)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="xml" type="object">
+  Información sobre el XML generado
+  
+  <Expandable title="Estructura de xml">
+    <ResponseField name="success" type="boolean">
+      true si el XML se generó correctamente
+    </ResponseField>
+    
+    <ResponseField name="nombre_archivo" type="string">
+      Nombre del archivo XML (sin extensión)
+    </ResponseField>
+    
+    <ResponseField name="hash" type="string">
+      Hash del XML firmado
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Ejemplo de Request
+
+```json
+{
+  "id_venta": 145,
+  "motivo_id": 1,
+  "descripcion_motivo": "Anulación por solicitud del cliente"
+}
+```
+
+### Ejemplo de Response (201 Created)
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": 23,
+    "id_venta": 145,
+    "motivo_id": 1,
+    "serie": "FC01",
+    "numero": 34,
+    "tipo_doc_afectado": "01",
+    "serie_num_afectado": "F001-145",
+    "descripcion_motivo": "Anulación por solicitud del cliente",
+    "monto_subtotal": "84.75",
+    "monto_igv": "15.25",
+    "monto_total": "100.00",
+    "moneda": "PEN",
+    "fecha_emision": "2026-03-06",
+    "estado": "pendiente",
+    "hash_cpe": "tK8fZmQ7fZQ...",
+    "xml_url": "sunat/xml/20612706702/20612706702-07-FC01-00000034.xml",
+    "nombre_xml": "20612706702-07-FC01-00000034",
+    "id_empresa": 1,
+    "id_usuario": 5,
+    "venta": {
+      "id_venta": 145,
+      "serie": "F001",
+      "numero": 145,
+      "total": "100.00",
+      "cliente": {
+        "documento": "20123456789",
+        "datos": "EMPRESA EJEMPLO SAC"
+      }
+    },
+    "motivo": {
+      "id": 1,
+      "tipo": "NC",
+      "codigo_sunat": "01",
+      "descripcion": "Anulación de la operación"
+    }
+  },
+  "xml": {
+    "success": true,
+    "nombre_archivo": "20612706702-07-FC01-00000034",
+    "hash": "tK8fZmQ7fZQ..."
+  }
+}
+```
+
+## POST /api/nota-credito/{id}/enviar
+
+Envía la nota de crédito generada a SUNAT para su aceptación.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  ID de la nota de crédito a enviar
+</ParamField>
+
+### Flujo SUNAT (Sincrónico)
+
+1. Lee el XML firmado desde `storage/app/sunat/xml/{ruc}/`
+2. Se autentica con SUNAT usando credenciales SOL (RUC + usuario + clave)
+3. Envía el XML vía SOAP a la API de SUNAT
+4. Recibe el CDR (Constancia de Recepción) inmediatamente
+5. Almacena el CDR en `storage/app/sunat/cdr/{ruc}/R-{nombre}.zip`
+6. Actualiza el estado de la nota según la respuesta
+7. Si es aceptada, marca la venta original como anulada
+
+### Validaciones
+
+- La nota de crédito debe tener XML generado (`nombre_xml` no nulo)
+- El archivo XML debe existir en el servidor
+
+### Response (Éxito)
+
+<ResponseField name="success" type="boolean">
+  true si SUNAT aceptó la nota de crédito
+</ResponseField>
+
+<ResponseField name="codigo" type="string">
+  Código de respuesta de SUNAT (ej: "0" = aceptado, "0100" = aceptado con observaciones)
+</ResponseField>
+
+<ResponseField name="mensaje" type="string">
+  Descripción de la respuesta de SUNAT
+</ResponseField>
+
+<ResponseField name="cdr_url" type="string">
+  Ruta al archivo CDR (ZIP) descargado desde SUNAT
+</ResponseField>
+
+### Response (Error)
+
+<ResponseField name="success" type="boolean">
+  false si SUNAT rechazó la nota
+</ResponseField>
+
+<ResponseField name="codigo" type="string">
+  Código de error de SUNAT
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Descripción del error
+</ResponseField>
+
+### Ejemplo de Response (Éxito)
+
+```json
+{
+  "success": true,
+  "codigo": "0",
+  "mensaje": "La Nota de Crédito numero FC01-00000034, ha sido aceptada",
+  "cdr_url": "sunat/cdr/20612706702/R-20612706702-07-FC01-00000034.zip"
+}
+```
+
+### Ejemplo de Response (Error)
+
+```json
+{
+  "success": false,
+  "codigo": "2324",
+  "message": "El documento afectado por la nota no existe o no está aceptado"
+}
+```
+
+## GET /api/nota-credito
+
+Obtiene lista paginada de notas de crédito de la empresa.
+
+### Query Parameters
+
+<ParamField query="page" type="integer" default="1">
+  Número de página
+</ParamField>
+
+### Response
+
+Objeto de paginación Laravel con 15 items por página.
+
+## GET /api/nota-credito/{id}
+
+Obtiene detalle completo de una nota de crédito específica.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  ID de la nota de crédito
+</ParamField>
+
+## GET /api/nota-credito/{id}/cdr
+
+Descarga el archivo CDR (Constancia de Recepción) en formato ZIP.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  ID de la nota de crédito
+</ParamField>
+
+### Response
+
+Archivo ZIP para descarga directa.
+
+## GET /api/nota-credito/xml/{nombre}
+
+Descarga el archivo XML de la nota de crédito.
+
+### Path Parameters
+
+<ParamField path="nombre" type="string" required>
+  Nombre del archivo XML (con o sin extensión .xml)
+</ParamField>
+
+### Response
+
+Archivo XML para visualización en navegador.
+
+## GET /api/nota-credito/buscar-venta
+
+Busca una venta por serie y número para crear una nota de crédito.
+
+### Query Parameters
+
+<ParamField query="serie" type="string" required>
+  Serie de la venta (ej: "F001")
+</ParamField>
+
+<ParamField query="numero" type="string" required>
+  Número correlativo de la venta
+</ParamField>
+
+### Response
+
+Objeto de venta con cliente y productos relacionados.
+
+## GET /api/nota-credito/motivos
+
+Obtiene la lista de motivos disponibles para notas de crédito.
+
+### Response
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 1,
+      "tipo": "NC",
+      "codigo_sunat": "01",
+      "descripcion": "Anulación de la operación",
+      "estado": true
+    },
+    {
+      "id": 2,
+      "tipo": "NC",
+      "codigo_sunat": "02",
+      "descripcion": "Anulación por error en el RUC",
+      "estado": true
+    }
+  ]
+}
+```
+
+## Notas Técnicas
+
+### Integración con Greenter
+
+El sistema utiliza la librería Greenter para:
+- Construir objetos UBL 2.1 conformes a SUNAT
+- Firmar digitalmente el XML con certificado PEM
+- Enviar vía SOAP al webservice de SUNAT
+- Procesar la respuesta CDR
+
+Ver `SunatService::generarNotaCreditoXml()` (línea 319) y `enviarNotaCredito()` (línea 381).
+
+### Certificados Digitales
+
+Se buscan en este orden:
+1. `storage/app/sunat/certificados/{ruc}-cert.pem` (específico de empresa)
+2. Certificado de prueba configurado en `config/sunat.php`
+
+### Ambientes SUNAT
+
+Si `empresa.modo !== 'production'`:
+- Usa RUC de prueba: `20000000001`
+- Usuario SOL: `MODDATOS`
+- Clave SOL: `moddatos`
+- Endpoint beta de SUNAT
+
+### Estado de la Venta Original
+
+Cuando una nota de crédito es aceptada por SUNAT (código "0"), la venta afectada se actualiza automáticamente:
+```php
+$nota->venta->update([
+    'estado' => '2',           // Anulada
+    'estado_sunat' => '2',     // Anulada en SUNAT
+]);
+```
+
+### Numeración Automática
+
+El sistema sincroniza la numeración con la tabla `documentos_empresas`:
+```php
+$ultimoNumero = max(
+    NotaCredito::where('serie', $serie)->max('numero'),
+    DB::table('documentos_empresas')->where('serie', $serie)->value('numero')
+);
+```
+
+Esto permite configurar un número base desde la UI de administración.
+
+## Errores Comunes
+
+| Código | Descripción | Solución |
+|--------|-------------|----------|
+| 2324 | Documento afectado no existe | Verificar que la factura/boleta esté aceptada por SUNAT |
+| 2800 | Serie no autorizada | Verificar configuración de series en SUNAT |
+| 1033 | Certificado inválido | Renovar certificado digital PEM |
+| 422 | XML no generado | Llamar primero a `POST /api/nota-credito` |

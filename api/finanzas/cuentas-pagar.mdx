@@ -1,0 +1,285 @@
+---
+title: 'Cuentas por Pagar'
+api: 'GET /api/cuentas-por-pagar'
+description: 'Gestión de cuentas por pagar a proveedores con control de vencimientos y pagos'
+---
+
+## Autenticación
+
+Este endpoint requiere autenticación mediante token Bearer y el permiso `cuentas-pagar.view`.
+
+## Listar Cuentas por Pagar
+
+**GET** `/api/cuentas-por-pagar`
+
+Retorna todas las cuotas de compras a crédito con información del proveedor y resumen financiero.
+
+### Parámetros de Query
+
+<ParamField query="estado" type="string" optional>
+  Filtrar por estado: '1' (Pendiente), '0' (Pagada), 'V' (Vencida)
+</ParamField>
+
+<ParamField query="fecha_desde" type="date" optional>
+  Fecha de vencimiento desde (formato: Y-m-d)
+</ParamField>
+
+<ParamField query="fecha_hasta" type="date" optional>
+  Fecha de vencimiento hasta (formato: Y-m-d)
+</ParamField>
+
+<ParamField query="proveedor" type="string" optional>
+  Buscar por razón social o RUC del proveedor (búsqueda parcial)
+</ParamField>
+
+### Respuesta
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Lista de cuotas pendientes de pago
+  
+  <Expandable title="Objeto Cuota">
+    <ResponseField name="dias_compra_id" type="integer">
+      ID único de la cuota
+    </ResponseField>
+    
+    <ResponseField name="id_compra" type="integer">
+      ID de la compra asociada
+    </ResponseField>
+    
+    <ResponseField name="documento" type="string">
+      Número de documento (formato: SERIE-00000000)
+    </ResponseField>
+    
+    <ResponseField name="proveedor" type="string">
+      Razón social del proveedor
+    </ResponseField>
+    
+    <ResponseField name="proveedor_ruc" type="string">
+      Número de RUC del proveedor
+    </ResponseField>
+    
+    <ResponseField name="fecha_emision" type="date">
+      Fecha de emisión de la compra
+    </ResponseField>
+    
+    <ResponseField name="fecha_vencimiento" type="date">
+      Fecha de vencimiento de la cuota
+    </ResponseField>
+    
+    <ResponseField name="monto" type="decimal">
+      Monto total de la cuota
+    </ResponseField>
+    
+    <ResponseField name="estado" type="string">
+      Estado: '1' (Pendiente), '0' (Pagada)
+    </ResponseField>
+    
+    <ResponseField name="fecha_pago" type="date">
+      Fecha del pago (null si no está pagada)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="resumen" type="object">
+  Resumen financiero de las cuentas por pagar
+  
+  <Expandable title="Objeto Resumen">
+    <ResponseField name="total_pendiente" type="decimal">
+      Suma de todos los montos pendientes
+    </ResponseField>
+    
+    <ResponseField name="total_vencido" type="decimal">
+      Suma de montos de cuotas vencidas
+    </ResponseField>
+    
+    <ResponseField name="proximas_vencer" type="integer">
+      Cantidad de cuotas que vencen en los próximos 7 días
+    </ResponseField>
+    
+    <ResponseField name="total_pagado_mes" type="decimal">
+      Total pagado en el mes actual
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "dias_compra_id": 8,
+      "id_compra": 45,
+      "documento": "F001-00000123",
+      "proveedor": "DISTRIBUIDORA LIMA S.A.C.",
+      "proveedor_ruc": "20123456789",
+      "fecha_emision": "2024-02-10",
+      "fecha_vencimiento": "2024-03-10",
+      "monto": "8500.00",
+      "estado": "1",
+      "fecha_pago": null
+    },
+    {
+      "dias_compra_id": 12,
+      "id_compra": 48,
+      "documento": "F001-00000156",
+      "proveedor": "IMPORTACIONES PERU E.I.R.L.",
+      "proveedor_ruc": "20987654321",
+      "fecha_emision": "2024-01-15",
+      "fecha_vencimiento": "2024-02-28",
+      "monto": "12400.00",
+      "estado": "1",
+      "fecha_pago": null
+    },
+    {
+      "dias_compra_id": 5,
+      "id_compra": 42,
+      "documento": "F001-00000098",
+      "proveedor": "COMERCIAL ANDINA S.A.",
+      "proveedor_ruc": "20555666777",
+      "fecha_emision": "2024-02-01",
+      "fecha_vencimiento": "2024-03-01",
+      "monto": "5600.00",
+      "estado": "0",
+      "fecha_pago": "2024-02-28"
+    }
+  ],
+  "resumen": {
+    "total_pendiente": "65430.50",
+    "total_vencido": "15200.00",
+    "proximas_vencer": 8,
+    "total_pagado_mes": "28540.00"
+  }
+}
+```
+
+## Registrar Pago de Cuota
+
+**POST** `/api/cuentas-por-pagar/{id}/pagar` - Requiere permiso `cuentas-pagar.edit`
+
+Registra el pago completo de una cuota.
+
+### Parámetros del Body
+
+<ParamField body="fecha_pago" type="date" required>
+  Fecha en que se realizó el pago (formato: Y-m-d)
+</ParamField>
+
+### Ejemplo de Solicitud
+
+```bash
+curl -X POST \
+  https://tudominio.com/api/cuentas-por-pagar/8/pagar \
+  -H 'Authorization: Bearer TU_TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "fecha_pago": "2024-03-05"
+  }'
+```
+
+### Respuesta
+
+```json
+{
+  "success": true,
+  "message": "Pago registrado exitosamente"
+}
+```
+
+### Lógica de Pago
+
+Cuando se registra un pago:
+
+1. Se verifica que el estado sea '1' (Pendiente)
+2. Se cambia el estado a '0' (Pagada)
+3. Se registra la fecha_pago
+
+**Importante:** A diferencia de las cuentas por cobrar, las cuentas por pagar no soportan pagos parciales. Cada cuota se paga completa o permanece pendiente.
+
+## Diferencias con Cuentas por Cobrar
+
+| Característica | Cuentas por Cobrar | Cuentas por Pagar |
+|------------------|-------------------|-------------------|
+| **Tabla BD** | dias_ventas | dias_compras |
+| **Estado pendiente** | 'P' | '1' |
+| **Estado pagado** | 'C' | '0' |
+| **Estado vencido** | 'V' | 'V' |
+| **Pagos parciales** | Sí (con monto_pagado y saldo) | No (solo pago completo) |
+| **Campos de pago** | monto_cuota, monto_pagado, saldo | monto (total) |
+
+## Estados de Cuotas
+
+- **'1' (Pendiente)** - Cuota no pagada
+- **'0' (Pagada)** - Cuota totalmente pagada
+- **'V' (Vencida)** - Cuota pendiente con fecha de vencimiento pasada (filtro, no estado en BD)
+
+Los estados se determinan usando scopes del modelo `DiaCompra`:
+- `pendientes()` - Cuotas con estado '1'
+- `pagadas()` - Cuotas con estado '0'
+- `vencidas()` - Cuotas pendientes con fecha < hoy
+- `proximasVencer(7)` - Cuotas que vencen en los próximos 7 días
+
+## Exportar a Excel
+
+**GET** `/api/cuentas-por-pagar/exportar-excel` - Requiere permiso `cuentas-pagar.view`
+
+Genera un archivo Excel con todas las cuentas por pagar filtradas.
+
+## Relación con Compras
+
+Las cuentas por pagar se generan automáticamente cuando se crea una compra a crédito:
+
+1. Al crear una compra con forma_pago = 'Credito'
+2. El sistema crea registros en la tabla `dias_compras` según el plan de cuotas
+3. Cada cuota tiene: monto, fecha (vencimiento), estado inicial '1'
+4. Solo las compras con `estado = '1'` (activas) se consideran para cuentas por pagar
+
+## Códigos de Error
+
+<ResponseField name="400" type="object">
+  Cuota ya pagada
+  ```json
+  {
+    "success": false,
+    "message": "Esta cuota ya está pagada"
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="404" type="object">
+  Cuota no encontrada
+  ```json
+  {
+    "success": false,
+    "message": "Cuota no encontrada"
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="422" type="object">
+  Error de validación
+  ```json
+  {
+    "success": false,
+    "message": "Error de validación",
+    "errors": {
+      "fecha_pago": ["El campo fecha pago es obligatorio"]
+    }
+  }
+  ```
+</ResponseField>
+
+<ResponseField name="500" type="object">
+  Error interno del servidor
+  ```json
+  {
+    "success": false,
+    "message": "Error al registrar pago: [mensaje específico]"
+  }
+  ```
+</ResponseField>

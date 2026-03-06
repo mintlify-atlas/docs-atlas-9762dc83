@@ -1,0 +1,241 @@
+---
+title: "Listar Ventas"
+api: "GET /api/ventas"
+description: "Obtiene el listado completo de ventas de la empresa con información de cliente, pagos y estado SUNAT"
+---
+
+## Endpoint
+
+```
+GET /api/ventas
+```
+
+## Autenticación
+
+Requiere token de autenticación Bearer en el header:
+
+```
+Authorization: Bearer {token}
+```
+
+## Permisos Requeridos
+
+- `ventas.view`
+
+## Descripción
+
+Retorna todas las ventas (facturas, boletas, notas de venta) de la empresa del usuario autenticado, ordenadas por fecha de emisión y número descendente. Incluye relaciones con cliente, tipo de documento y pagos.
+
+## Respuesta Exitosa
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="ventas" type="array">
+  Array de objetos de venta
+  
+  <Expandable title="Estructura de cada venta">
+    <ResponseField name="id_venta" type="integer">
+      ID único de la venta
+    </ResponseField>
+    
+    <ResponseField name="id_tido" type="integer">
+      ID del tipo de documento (1=Boleta, 2=Factura, 6=Nota de Venta)
+    </ResponseField>
+    
+    <ResponseField name="serie" type="string">
+      Serie del comprobante (ej: "F001", "B001")
+    </ResponseField>
+    
+    <ResponseField name="numero" type="integer">
+      Número correlativo del comprobante
+    </ResponseField>
+    
+    <ResponseField name="fecha_emision" type="string">
+      Fecha de emisión en formato Y-m-d
+    </ResponseField>
+    
+    <ResponseField name="cliente" type="object">
+      Información del cliente
+      
+      <Expandable title="Campos del cliente">
+        <ResponseField name="documento" type="string">
+          Número de documento del cliente (DNI/RUC/CE)
+        </ResponseField>
+        
+        <ResponseField name="datos" type="string">
+          Nombre o razón social del cliente
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    
+    <ResponseField name="tipo_documento" type="object">
+      Información del tipo de documento
+      
+      <Expandable title="Campos del tipo de documento">
+        <ResponseField name="abreviatura" type="string">
+          Abreviatura del tipo de documento (ej: "FAC", "BOL")
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    
+    <ResponseField name="subtotal" type="number">
+      Subtotal antes de IGV
+    </ResponseField>
+    
+    <ResponseField name="igv" type="number">
+      Monto del IGV (18%)
+    </ResponseField>
+    
+    <ResponseField name="total" type="number">
+      Total de la venta incluyendo IGV
+    </ResponseField>
+    
+    <ResponseField name="tipo_moneda" type="string">
+      Código de moneda ("PEN" o "USD")
+    </ResponseField>
+    
+    <ResponseField name="id_tipo_pago" type="integer">
+      ID del tipo de pago (1=Contado, 2=Crédito)
+    </ResponseField>
+    
+    <ResponseField name="metodo_pago" type="integer|null">
+      ID del método de pago utilizado
+    </ResponseField>
+    
+    <ResponseField name="voucher" type="string|null">
+      URL del voucher de pago si existe
+    </ResponseField>
+    
+    <ResponseField name="estado" type="string">
+      Estado de la venta ("1"=Activa, "2"=Anulada, "3"=Vendida)
+    </ResponseField>
+    
+    <ResponseField name="estado_sunat" type="string">
+      Estado de envío a SUNAT ("0"=Pendiente, "1"=Aceptado, "3"=Rechazado)
+    </ResponseField>
+    
+    <ResponseField name="nombre_xml" type="string|null">
+      Nombre del archivo XML generado
+    </ResponseField>
+    
+    <ResponseField name="cdr_url" type="string|null">
+      URL del CDR (Constancia de Recepción) de SUNAT
+    </ResponseField>
+    
+    <ResponseField name="afecta_stock" type="boolean">
+      Indica si la venta afecta el stock
+    </ResponseField>
+    
+    <ResponseField name="stock_real_descontado" type="boolean">
+      Indica si se descontó del almacén real (almacén 2)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "ventas": [
+    {
+      "id_venta": 125,
+      "id_tido": 2,
+      "serie": "F001",
+      "numero": 348,
+      "fecha_emision": "2024-03-15",
+      "cliente": {
+        "documento": "20612706702",
+        "datos": "SANTO DOMINGO SAC"
+      },
+      "tipo_documento": {
+        "abreviatura": "FAC"
+      },
+      "subtotal": 847.46,
+      "igv": 152.54,
+      "total": 1000.00,
+      "tipo_moneda": "PEN",
+      "id_tipo_pago": 1,
+      "metodo_pago": 1,
+      "voucher": null,
+      "estado": "1",
+      "estado_sunat": "1",
+      "nombre_xml": "20612706702-01-F001-00000348",
+      "cdr_url": "sunat/cdr/20612706702/R-20612706702-01-F001-00000348.zip",
+      "afecta_stock": true,
+      "stock_real_descontado": false
+    },
+    {
+      "id_venta": 124,
+      "id_tido": 1,
+      "serie": "B001",
+      "numero": 892,
+      "fecha_emision": "2024-03-14",
+      "cliente": {
+        "documento": "12345678",
+        "datos": "JUAN PEREZ LOPEZ"
+      },
+      "tipo_documento": {
+        "abreviatura": "BOL"
+      },
+      "subtotal": 254.24,
+      "igv": 45.76,
+      "total": 300.00,
+      "tipo_moneda": "PEN",
+      "id_tipo_pago": 1,
+      "metodo_pago": 2,
+      "voucher": "vouchers/voucher_124_1710432156.jpg",
+      "estado": "1",
+      "estado_sunat": "0",
+      "nombre_xml": null,
+      "cdr_url": null,
+      "afecta_stock": true,
+      "stock_real_descontado": false
+    }
+  ]
+}
+```
+
+## Errores
+
+<ResponseField name="success" type="boolean">
+  `false` en caso de error
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Mensaje descriptivo del error
+</ResponseField>
+
+### Respuesta de Error 500
+
+```json
+{
+  "success": false,
+  "message": "Error al cargar las ventas"
+}
+```
+
+## Filtrado por Empresa
+
+El endpoint automáticamente filtra las ventas por `id_empresa` del usuario autenticado. Solo se retornan ventas de la empresa asociada al token.
+
+## Relaciones Cargadas
+
+El endpoint utiliza eager loading para optimizar consultas:
+
+- `cliente` - Información completa del cliente
+- `tipoDocumento` - Tipo de documento SUNAT
+- `pagos` - Pagos asociados a la venta (se retorna el primero)
+
+## Código de Referencia
+
+Ver implementación en `app/Http/Controllers/VentasController.php:23` método `index()`
+
+## Ejemplo de Solicitud
+
+```bash
+curl -X GET "https://facturacion.santodomingo.pe/api/ventas" \
+  -H "Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGc..."
+```

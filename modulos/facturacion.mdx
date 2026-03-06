@@ -1,0 +1,407 @@
+---
+title: Módulo de Facturación
+description: Emisión de facturas y boletas electrónicas con integración directa a SUNAT
+---
+
+# Módulo de Facturación
+
+El módulo de facturación es el núcleo del sistema, permitiendo la emisión de facturas (01) y boletas (03) electrónicas con generación automática de XML, firma digital y envío directo a SUNAT.
+
+## Características Principales
+
+<CardGroup cols={2}>
+  <Card title="Emisión de Comprobantes" icon="file-invoice">
+    Facturas, boletas y notas de venta con validación SUNAT
+  </Card>
+  <Card title="Gestión de Stock" icon="boxes">
+    Descuento automático de inventario al emitir ventas
+  </Card>
+  <Card title="Múltiples Monedas" icon="dollar-sign">
+    Soporte para PEN y USD con tipo de cambio
+  </Card>
+  <Card title="Productos Libres" icon="tag">
+    Añade productos no registrados durante la venta
+  </Card>
+</CardGroup>
+
+## Tipos de Documentos
+
+El sistema maneja tres tipos principales de documentos de venta:
+
+<AccordionGroup>
+  <Accordion title="Factura (01)" icon="file-invoice-dollar">
+    - **Requisitos**: RUC de 11 dígitos obligatorio
+    - **IGV**: Incluido en el total (tasa 18%)
+    - **Envío SUNAT**: Sincrónico vía SOAP
+    - **Serie**: F001, F002, etc.
+  </Accordion>
+  
+  <Accordion title="Boleta (03)" icon="receipt">
+    - **Requisitos**: DNI u otro documento (no RUC)
+    - **IGV**: Incluido en el total
+    - **Envío SUNAT**: Requiere Resumen Diario
+    - **Serie**: B001, B002, etc.
+  </Accordion>
+  
+  <Accordion title="Nota de Venta (06)" icon="file-lines">
+    - **Uso interno**: No se envía a SUNAT
+    - **Sin stock**: No afecta inventario por defecto
+    - **Convertible**: Puede convertirse a factura/boleta
+    - **Serie**: NV01, NV02, etc.
+  </Accordion>
+</AccordionGroup>
+
+## Flujo de Trabajo
+
+<Steps>
+  <Step title="Seleccionar Cliente">
+    Busca un cliente existente por documento o crea uno nuevo al vuelo. El sistema valida:
+    - Facturas requieren RUC (11 dígitos)
+    - Boletas no permiten RUC (usar DNI o CE)
+    - Cliente "CLIENTES VARIOS" (00000000) para ventas sin datos
+  </Step>
+  
+  <Step title="Agregar Productos">
+    Añade productos del catálogo o productos libres con descripción personalizada:
+    - **Productos del catálogo**: Descuentan stock automáticamente
+    - **Productos libres**: Se crean con código auto-generado (LIB-0001)
+    - **Snapshot**: Se guarda nombre y código actual del producto
+  </Step>
+  
+  <Step title="Configurar Pagos">
+    Define el método de pago y tipo:
+    - **Contado**: Pago inmediato, un solo método
+    - **Crédito**: Configura cuotas con fechas de vencimiento
+    - **Voucher**: Opcional, sube imagen del comprobante de pago
+  </Step>
+  
+  <Step title="Generar Comprobante">
+    El sistema automáticamente:
+    - Asigna el siguiente número correlativo para la serie
+    - Descuenta stock del almacén configurado
+    - Registra movimientos de stock con trazabilidad completa
+    - Genera el comprobante en estado "Pendiente SUNAT"
+  </Step>
+  
+  <Step title="Enviar a SUNAT">
+    Usa el botón de envío para:
+    - Generar XML firmado digitalmente
+    - Enviar vía SOAP (facturas) o preparar para Resumen Diario (boletas)
+    - Recibir CDR (Constancia de Recepción) de SUNAT
+    - Actualizar estado a "Aceptado" o "Rechazado"
+  </Step>
+</Steps>
+
+## Implementación Técnica
+
+### Backend: VentasController
+
+El controlador principal gestiona todas las operaciones de venta:
+
+```php
+// app/Http/Controllers/VentasController.php
+
+public function store(Request $request): JsonResponse
+{
+    return DB::transaction(function () use ($validated, $user) {
+        // 1. Crear o buscar cliente
+        $idCliente = $validated['id_cliente'] ?? null;
+        if (!$idCliente) {
+            $clienteModel = Cliente::where('documento', $docCliente)
+                ->where('id_empresa', $user->id_empresa)
+                ->first();
+            
+            if (!$clienteModel) {
+                $clienteModel = Cliente::create([...]);
+            }
+        }
+
+        // 2. Obtener próximo número correlativo
+        $ultimaVenta = Venta::where('serie', $validated['serie'])
+            ->max('numero') ?? 0;
+        $numeroBase = DB::table('documentos_empresas')
+            ->where('serie', $validated['serie'])
+            ->value('numero') ?? 0;
+        $proximoNumero = max($ultimaVenta, $numeroBase) + 1;
+
+        // 3. Crear venta
+        $venta = Venta::create([...]);
+
+        // 4. Crear productos y descontar stock
+        foreach ($validated['productos'] as $producto) {
+            ProductoVenta::create([...]);
+            
+            if ($afectaStock && !$esProductoLibre) {
+                $productoModel->decrement('cantidad', $cantidad);
+                MovimientoStock::create([...]);
+            }
+        }
+
+        return response()->json(['success' => true, 'venta' => $venta]);
+    });
+}
+```
+
+### Modelo: Venta
+
+El modelo incluye relaciones y scopes útiles:
+
+```php
+// app/Models/Venta.php (líneas 79-129)
+
+public function cliente(): BelongsTo
+{
+    return $this->belongsTo(Cliente::class, 'id_cliente');
+}
+
+public function productosVentas(): HasMany
+{
+    return $this->hasMany(ProductoVenta::class, 'id_venta');
+}
+
+public function pagos(): HasMany
+{
+    return $this->hasMany(VentaPago::class, 'id_venta');
+}
+
+public function scopeActivas($query)
+{
+    return $query->where('estado', '!=', '2');
+}
+```
+
+### Validaciones Clave
+
+El sistema implementa validaciones estrictas según normativa SUNAT:
+
+```php
+// Factura requiere RUC de 11 dígitos
+if ($validated['id_tido'] == 2 && strlen($documento) !== 11) {
+    return response()->json([
+        'success' => false,
+        'message' => 'Para FACTURA se requiere RUC (11 dígitos)'
+    ], 422);
+}
+
+// Boleta no permite RUC
+if ($validated['id_tido'] == 1 && strlen($documento) === 11) {
+    return response()->json([
+        'success' => false,
+        'message' => 'Para BOLETA use DNI u CE. Para RUC emita Factura'
+    ], 422);
+}
+```
+
+## Gestión de Stock
+
+El sistema maneja dos tipos de almacenes:
+
+<CardGroup cols={2}>
+  <Card title="Almacén Virtual (1)" icon="warehouse">
+    Stock principal que se descuenta al crear la venta
+  </Card>
+  <Card title="Almacén Real (2)" icon="boxes-stacked">
+    Stock físico que se descuenta manualmente después del despacho
+  </Card>
+</CardGroup>
+
+### Descuento Dual de Stock
+
+Para mayor control, el sistema permite descuentos en dos momentos:
+
+```php
+// VentasController.php:537-599
+public function descontarStock(Request $request, int $id): JsonResponse
+{
+    return DB::transaction(function () use ($id, $user) {
+        $venta = Venta::where('stock_real_descontado', false)
+            ->findOrFail($id);
+
+        foreach ($venta->productosVentas as $detalle) {
+            // Buscar producto en almacén 2 por código
+            $productoAlmacen2 = Producto::where('almacen', '2')
+                ->where('codigo', $detalle->producto->codigo)
+                ->first();
+
+            if ($productoAlmacen2) {
+                $productoAlmacen2->decrement('cantidad', $detalle->cantidad);
+                MovimientoStock::create([...]);
+            }
+        }
+
+        $venta->update(['stock_real_descontado' => true]);
+    });
+}
+```
+
+## Anulación de Ventas
+
+La anulación devuelve el stock al almacén original:
+
+<Steps>
+  <Step title="Verificar Estado">
+    Solo se pueden anular ventas activas (estado = 1)
+  </Step>
+  
+  <Step title="Cambiar Estado">
+    La venta pasa a estado "Anulada" (estado = 2)
+  </Step>
+  
+  <Step title="Retornar Stock">
+    Si la venta afectó stock, se devuelve cada producto:
+    ```php
+    $producto->increment('cantidad', $detalle->cantidad);
+    MovimientoStock::create([
+        'tipo_movimiento' => 'entrada',
+        'tipo_documento' => 'anulacion_venta',
+        'motivo' => 'Anulación de venta'
+    ]);
+    ```
+  </Step>
+  
+  <Step title="Registrar Anulación">
+    Se guarda en la tabla `ventas_anuladas` con motivo y usuario
+  </Step>
+  
+  <Step title="Comunicación de Baja">
+    Si la venta fue enviada a SUNAT, se debe emitir Comunicación de Baja
+  </Step>
+</Steps>
+
+## Productos Libres
+
+Permite vender productos no registrados previamente:
+
+<Note>
+Cuando se ingresa un producto libre, el sistema:
+1. Busca si existe un producto con ese nombre exacto
+2. Si no existe, lo crea con código auto-generado `LIB-XXXX`
+3. Lo guarda en el catálogo con precio cero de costo
+4. NO descuenta stock (cantidad = 0)
+</Note>
+
+```php
+// VentasController.php:231-261
+if (!$idProducto && $esProductoLibre) {
+    $nombreLibre = trim($producto['descripcion_libre']);
+    $productoLibre = Producto::where('nombre', $nombreLibre)
+        ->where('id_empresa', $user->id_empresa)
+        ->first();
+
+    if (!$productoLibre) {
+        // Generar código automático LIB-0001, LIB-0002, etc.
+        $ultimoCodigo = Producto::where('codigo', 'LIKE', 'LIB-%')
+            ->count();
+        $codigoAuto = 'LIB-' . str_pad($ultimoCodigo + 1, 4, '0');
+
+        $productoLibre = Producto::create([
+            'codigo' => $codigoAuto,
+            'nombre' => $nombreLibre,
+            'precio' => $producto['precio_unitario'],
+            'cantidad' => 0  // No tiene stock
+        ]);
+    }
+}
+```
+
+## Series y Numeración
+
+El sistema gestiona series correlativas automáticamente:
+
+<Accordion title="Configuración de Series">
+  Las series se configuran en la tabla `documentos_empresas`:
+  - **Facturas**: F001, F002, F003...
+  - **Boletas**: B001, B002, B003...
+  - **Notas de Venta**: NV01, NV02...
+  
+  Cada serie mantiene su propio correlativo independiente.
+</Accordion>
+
+<Accordion title="Generación de Número">
+  El número se genera usando el máximo entre:
+  1. Último número usado en la tabla `ventas`
+  2. Número base configurado en `documentos_empresas`
+  
+  Esto permite iniciar desde un número específico (ej: empezar en 1000).
+</Accordion>
+
+```php
+// VentasController.php:182-198
+$ultimaVenta = Venta::where('serie', $validated['serie'])
+    ->max('numero') ?? 0;
+
+$numeroBase = DB::table('documentos_empresas')
+    ->where('serie', $validated['serie'])
+    ->value('numero') ?? 0;
+
+$proximoNumero = max($ultimaVenta, $numeroBase) + 1;
+
+// Sincronizar la configuración
+DB::table('documentos_empresas')
+    ->where('serie', $validated['serie'])
+    ->update(['numero' => $proximoNumero]);
+```
+
+## Conversión desde Cotizaciones
+
+Las cotizaciones aprobadas pueden convertirse en ventas:
+
+```php
+// VentasController.php:336-341
+if (!empty($validated['cotizacion_id'])) {
+    Cotizacion::where('id', $validated['cotizacion_id'])
+        ->where('id_empresa', $user->id_empresa)
+        ->update(['estado' => 'aprobada']);
+}
+```
+
+## Tablas de Base de Datos
+
+| Tabla | Descripción | Campos Clave |
+|-------|-------------|-------------|
+| `ventas` | Encabezado del documento | `id_venta`, `serie`, `numero`, `id_cliente`, `total`, `estado_sunat` |
+| `detalle_ventas` | Productos de la venta | `id_venta`, `id_producto`, `cantidad`, `precio_unitario`, `total` |
+| `dias_ventas` | Cuotas de pago a crédito | `id_venta`, `monto`, `fecha`, `estado` (P/C/V) |
+| `ventas_pagos` | Métodos de pago usados | `id_venta`, `id_tipo_pago`, `monto`, `voucher` |
+| `movimientos_stock` | Trazabilidad de inventario | `id_producto`, `tipo_movimiento`, `cantidad`, `stock_anterior`, `stock_nuevo` |
+| `ventas_anuladas` | Historial de anulaciones | `id_venta`, `motivo_anulacion`, `fecha_anulacion`, `total_anulado` |
+
+<Warning>
+**Importante**: Todas las consultas deben incluir el filtro `id_empresa` para el multi-tenancy del sistema.
+</Warning>
+
+## Endpoints API
+
+Ver la referencia completa de API:
+
+<CardGroup cols={2}>
+  <Card title="Listar Ventas" icon="list" href="/api/ventas/listar">
+    GET /api/ventas
+  </Card>
+  <Card title="Crear Venta" icon="plus" href="/api/ventas/crear">
+    POST /api/ventas
+  </Card>
+  <Card title="Ver Detalle" icon="eye" href="/api/ventas/ver">
+    GET /api/ventas/:id
+  </Card>
+  <Card title="Anular Venta" icon="xmark" href="/api/ventas/anular">
+    POST /api/ventas/:id/anular
+  </Card>
+</CardGroup>
+
+## Próximos Pasos
+
+<CardGroup cols={2}>
+  <Card title="Enviar a SUNAT" icon="paper-plane" href="/sunat/facturacion-electronica">
+    Aprende cómo enviar comprobantes a SUNAT
+  </Card>
+  <Card title="Notas de Crédito" icon="file-circle-minus" href="/modulos/notas-credito-debito">
+    Emite notas de crédito y débito
+  </Card>
+  <Card title="Primera Venta" icon="rocket" href="/guias/primera-venta">
+    Guía paso a paso para tu primera venta
+  </Card>
+  <Card title="Reportes" icon="chart-bar" href="/guias/reportes-ventas">
+    Genera reportes de ventas en Excel y PDF
+  </Card>
+</CardGroup>

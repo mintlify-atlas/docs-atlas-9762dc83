@@ -1,0 +1,453 @@
+---
+title: 'Roles y Permisos'
+description: 'Sistema de roles basado en permisos para control de acceso granular'
+icon: 'shield-check'
+---
+
+## Descripción General
+
+El sistema de roles y permisos permite controlar el acceso a funcionalidades mediante un modelo basado en **resource.action**. Cada usuario tiene un rol asignado, y cada rol tiene un conjunto de permisos configurables.
+
+## Modelo de Permisos
+
+### Estructura del Permiso
+
+Los permisos siguen el patrón `resource.action`:
+
+```
+ventas.view       → Ver ventas
+ventas.create     → Crear ventas
+ventas.edit       → Editar ventas
+ventas.delete     → Eliminar ventas
+```
+
+### Tablas de Base de Datos
+
+<CodeGroup>
+```sql permissions
+CREATE TABLE permissions (
+  permission_id INT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(255) NOT NULL,           -- Ej: "ventas.create"
+  display_name VARCHAR(255),            -- Ej: "Crear Ventas"
+  module VARCHAR(100),                  -- Ej: "ventas"
+  action VARCHAR(50),                   -- Ej: "create"
+  description TEXT,
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP
+);
+```
+
+```sql roles
+CREATE TABLE roles (
+  rol_id INT PRIMARY KEY AUTO_INCREMENT,
+  nombre VARCHAR(255) NOT NULL,
+  ver_precios BOOLEAN DEFAULT 1,        -- Puede ver precios en productos
+  puede_eliminar BOOLEAN DEFAULT 0,     -- Puede eliminar registros
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP
+);
+```
+
+```sql role_permission
+CREATE TABLE role_permission (
+  rol_id INT,
+  permission_id INT,
+  PRIMARY KEY (rol_id, permission_id),
+  FOREIGN KEY (rol_id) REFERENCES roles(rol_id) ON DELETE CASCADE,
+  FOREIGN KEY (permission_id) REFERENCES permissions(permission_id) ON DELETE CASCADE
+);
+```
+</CodeGroup>
+
+## Roles del Sistema
+
+### Rol Administrador (rol_id = 1)
+
+El administrador tiene privilegios especiales:
+- **Acceso total**: Bypasea todas las verificaciones de permisos
+- **Multi-empresa**: Puede ver y cambiar entre todas las empresas activas
+- **Sin restricciones**: No requiere permisos explícitos en `role_permission`
+
+```php app/Models/User.php:78
+public function hasPermission($permissionName)
+{
+    // Admin (rol_id = 1) tiene todos los permisos
+    if ($this->rol_id == 1) {
+        return true;
+    }
+    
+    return $this->rol && $this->rol->hasPermission($permissionName);
+}
+```
+
+### Roles Personalizados
+
+Los roles no-admin tienen permisos configurables:
+- Vendedor
+- Cajero
+- Almacenero
+- Contador
+
+Cada rol puede tener una combinación personalizada de permisos según las necesidades del negocio.
+
+## Verificación de Permisos
+
+### Middleware CheckPermission
+
+El middleware `CheckPermission` protege las rutas API:
+
+```php app/Http/Middleware/CheckPermission.php:17
+public function handle(Request $request, Closure $next, string $permission): Response
+{
+    $user = $request->user();
+
+    // Si no hay usuario autenticado, denegar acceso
+    if (!$user) {
+        return response()->json([
+            'success' => false,
+            'message' => 'No autenticado'
+        ], 401);
+    }
+
+    // Admin (rol_id = 1) tiene acceso a todo
+    if ($user->rol_id == 1) {
+        return $next($request);
+    }
+
+    // Verificar si el usuario tiene el permiso
+    if (!$user->hasPermission($permission)) {
+        return response()->json([
+            'success' => false,
+            'message' => 'No tienes permiso para realizar esta acción'
+        ], 403);
+    }
+
+    return $next($request);
+}
+```
+
+### Uso en Rutas
+
+```php routes/api.php
+// Proteger ruta con permiso específico
+Route::get('ventas', [VentasController::class, 'index'])
+    ->middleware('permission:ventas.view');
+
+Route::post('ventas', [VentasController::class, 'store'])
+    ->middleware('permission:ventas.create');
+
+Route::delete('ventas/{id}', [VentasController::class, 'destroy'])
+    ->middleware('permission:ventas.delete');
+```
+
+## API de Permisos
+
+### Listar Todos los Permisos
+
+<ParamField query="module" type="string" optional>
+  Filtrar por módulo específico
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://tu-dominio.com/api/permissions" \
+  -H "Authorization: Bearer {token}"
+```
+
+```json Respuesta
+{
+  "success": true,
+  "data": [
+    {
+      "module": "ventas",
+      "module_name": "Ventas",
+      "permissions": [
+        {
+          "id": 1,
+          "name": "ventas.view",
+          "display_name": "Ver Ventas",
+          "action": "view"
+        },
+        {
+          "id": 2,
+          "name": "ventas.create",
+          "display_name": "Crear Ventas",
+          "action": "create"
+        },
+        {
+          "id": 3,
+          "name": "ventas.edit",
+          "display_name": "Editar Ventas",
+          "action": "edit"
+        },
+        {
+          "id": 4,
+          "name": "ventas.delete",
+          "display_name": "Eliminar Ventas",
+          "action": "delete"
+        }
+      ]
+    },
+    {
+      "module": "productos",
+      "module_name": "Productos",
+      "permissions": [...]
+    }
+  ]
+}
+```
+</CodeGroup>
+
+### Obtener Permisos del Usuario Autenticado
+
+```bash
+GET /api/permissions/user
+```
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://tu-dominio.com/api/permissions/user" \
+  -H "Authorization: Bearer {token}"
+```
+
+```json Respuesta (Usuario Admin)
+{
+  "success": true,
+  "permissions": [
+    "ventas.view",
+    "ventas.create",
+    "ventas.edit",
+    "ventas.delete",
+    "productos.view",
+    "productos.create",
+    "clientes.view",
+    "clientes.create",
+    "caja.open",
+    "caja.close"
+    // ... todos los permisos del sistema
+  ]
+}
+```
+
+```json Respuesta (Usuario Normal)
+{
+  "success": true,
+  "permissions": [
+    "ventas.view",
+    "ventas.create",
+    "clientes.view"
+  ]
+}
+```
+</CodeGroup>
+
+### Obtener Permisos de un Rol
+
+```bash
+GET /api/permissions/role/{rolId}
+```
+
+<CodeGroup>
+```bash cURL
+curl -X GET "https://tu-dominio.com/api/permissions/role/2" \
+  -H "Authorization: Bearer {token}"
+```
+
+```json Respuesta
+{
+  "success": true,
+  "data": {
+    "rol_id": 2,
+    "rol_name": "Vendedor",
+    "permissions": [1, 2, 5, 8, 12]  // IDs de permisos asignados
+  }
+}
+```
+</CodeGroup>
+
+### Actualizar Permisos de un Rol
+
+```bash
+PUT /api/permissions/role/{rolId}
+```
+
+<ParamField body="permissions" type="array" required>
+  Array de IDs de permisos a asignar
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X PUT "https://tu-dominio.com/api/permissions/role/2" \
+  -H "Authorization: Bearer {token}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "permissions": [1, 2, 3, 5, 8, 12, 15]
+  }'
+```
+
+```json Respuesta
+{
+  "success": true,
+  "message": "Permisos actualizados correctamente",
+  "should_reload": true
+}
+```
+</CodeGroup>
+
+<Warning>
+Cuando se actualizan permisos de un rol, los usuarios con ese rol deben **refrescar su token** para que los cambios surtan efecto.
+</Warning>
+
+### Refrescar Permisos del Usuario
+
+Después de cambiar permisos, el frontend debe solicitar la recarga:
+
+```bash
+POST /api/permissions/refresh
+```
+
+<CodeGroup>
+```bash cURL
+curl -X POST "https://tu-dominio.com/api/permissions/refresh" \
+  -H "Authorization: Bearer {token}"
+```
+
+```json Respuesta
+{
+  "success": true,
+  "message": "Permisos recargados correctamente",
+  "permissions": [
+    "ventas.view",
+    "ventas.create",
+    "productos.view"
+  ],
+  "total": 3
+}
+```
+</CodeGroup>
+
+## Módulos de Permisos
+
+Lista de módulos con permisos configurables:
+
+| Módulo | Permisos Disponibles | Descripción |
+|--------|---------------------|-------------|
+| `ventas` | view, create, edit, delete | Facturación y ventas |
+| `productos` | view, create, edit, delete | Gestión de inventario |
+| `clientes` | view, create, edit, delete | Base de clientes |
+| `proveedores` | view, create, edit, delete | Gestión de proveedores |
+| `compras` | view, create, edit, delete | Registro de compras |
+| `cotizaciones` | view, create, edit, delete | Cotizaciones |
+| `guias-remision` | view, create, edit, delete | Guías de remisión |
+| `cuentas-cobrar` | view, edit | Cuentas por cobrar |
+| `cuentas-pagar` | view, edit | Cuentas por pagar |
+| `caja` | view, create, edit, delete, abrir, autorizar | Gestión de cajas (ver [Permisos de Caja](/usuarios/permisos-caja)) |
+| `banco` | view, create, edit, delete | Cuentas bancarias |
+| `finanzas` | view, create, edit, delete | Reportes financieros |
+| `utilidades` | view | Dashboard de utilidades |
+
+## Ejemplo de Implementación
+
+<Steps>
+  <Step title="Crear un rol">
+    ```sql
+    INSERT INTO roles (nombre, ver_precios, puede_eliminar) 
+    VALUES ('Vendedor', 1, 0);
+    ```
+  </Step>
+  
+  <Step title="Asignar permisos al rol">
+    ```sql
+    INSERT INTO role_permission (rol_id, permission_id) VALUES
+    (2, 1),  -- ventas.view
+    (2, 2),  -- ventas.create
+    (2, 5),  -- clientes.view
+    (2, 6);  -- clientes.create
+    ```
+  </Step>
+  
+  <Step title="Asignar rol al usuario">
+    ```sql
+    UPDATE users SET rol_id = 2 WHERE id = 5;
+    ```
+  </Step>
+  
+  <Step title="Verificar permisos en código">
+    ```php
+    if ($user->hasPermission('ventas.create')) {
+        // Usuario puede crear ventas
+    }
+    
+    if ($user->hasAnyPermission(['ventas.edit', 'ventas.delete'])) {
+        // Usuario puede editar O eliminar
+    }
+    
+    if ($user->hasAllPermissions(['ventas.view', 'ventas.create'])) {
+        // Usuario tiene AMBOS permisos
+    }
+    ```
+  </Step>
+</Steps>
+
+## Propiedades Especiales de Roles
+
+### ver_precios
+
+Controla si los usuarios con este rol pueden ver información de precios:
+- Precio de compra
+- Precio de venta
+- Márgenes de utilidad
+- Costos en reportes
+
+```php
+if ($user->rol->ver_precios) {
+    // Mostrar columnas de precios
+}
+```
+
+### puede_eliminar
+
+Permite o restringe la eliminación de registros críticos:
+- Ventas emitidas
+- Compras contabilizadas
+- Documentos enviados a SUNAT
+
+```php
+if ($user->rol->puede_eliminar) {
+    // Mostrar botón eliminar
+}
+```
+
+<Note>
+Estas propiedades son **adicionales** a los permisos granulares. Un usuario puede tener `ventas.delete` pero si `puede_eliminar = false`, no podrá eliminar registros.
+</Note>
+
+## Códigos de Error
+
+| Código | Mensaje | Causa |
+|--------|---------|-------|
+| 401 | No autenticado | Token inválido o ausente |
+| 403 | No tienes permiso para realizar esta acción | Usuario no tiene el permiso requerido |
+| 404 | Rol no encontrado | El rol_id no existe |
+| 422 | Error de validación | Datos inválidos en la solicitud |
+| 500 | Error al actualizar permisos | Error de base de datos |
+
+## Mejores Prácticas
+
+<CardGroup cols={2}>
+  <Card title="Principio de Mínimo Privilegio" icon="shield">
+    Asigna solo los permisos estrictamente necesarios para cada rol.
+  </Card>
+  
+  <Card title="Validación en Backend" icon="server">
+    NUNCA confíes solo en validación frontend. Siempre verifica permisos en el servidor.
+  </Card>
+  
+  <Card title="Auditoría de Cambios" icon="clock-rotate-left">
+    Registra quién cambia permisos de roles usando timestamps en role_permission.
+  </Card>
+  
+  <Card title="Testing de Permisos" icon="vial">
+    Prueba cada endpoint con diferentes roles para asegurar el control de acceso.
+  </Card>
+</CardGroup>

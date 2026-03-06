@@ -1,0 +1,370 @@
+---
+title: 'Crear Cotización'
+api: 'POST /api/cotizaciones'
+---
+
+Crea una nueva cotización con sus productos y cuotas de pago. Genera automáticamente el número correlativo y calcula los totales considerando que los precios **ya incluyen IGV** si aplica.
+
+## Autenticación
+
+Requiere token Bearer y permiso `cotizaciones.create`.
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  Token de autenticación Bearer
+</ParamField>
+
+<ParamField header="Content-Type" type="string" required>
+  `application/json`
+</ParamField>
+
+## Body Parameters
+
+### Información General
+
+<ParamField body="fecha" type="string" required>
+  Fecha de emisión (formato: YYYY-MM-DD)
+</ParamField>
+
+<ParamField body="moneda" type="string" required>
+  Moneda: `PEN` (Soles) o `USD` (Dólares)
+</ParamField>
+
+<ParamField body="aplicar_igv" type="boolean" required>
+  Si se aplica IGV (18%). Los precios ya deben incluir el IGV.
+</ParamField>
+
+<ParamField body="descuento" type="decimal">
+  Descuento global aplicado al total (opcional, mínimo 0)
+</ParamField>
+
+### Cliente
+
+Puedes especificar el cliente de tres formas (en orden de prioridad):
+
+<ParamField body="id_cliente" type="integer">
+  ID de cliente existente en la base de datos
+</ParamField>
+
+<ParamField body="cliente_documento" type="string">
+  Documento del cliente (RUC/DNI). Si no existe, se crea automáticamente.
+  - 11 dígitos = RUC (tipo_doc: 6)
+  - 8 dígitos = DNI (tipo_doc: 1)
+  - Otro = Carnet de Extranjería (tipo_doc: 4)
+</ParamField>
+
+<ParamField body="cliente_datos" type="string">
+  Nombre/Razón social del cliente (máx 245 caracteres)
+</ParamField>
+
+<ParamField body="cliente_nombre" type="string">
+  Nombre libre del cliente si no se usa documento
+</ParamField>
+
+<ParamField body="cliente_direccion" type="string">
+  Dirección del cliente (máx 500 caracteres)
+</ParamField>
+
+<ParamField body="direccion" type="string">
+  Dirección de entrega (opcional, máx 255 caracteres)
+</ParamField>
+
+### Información Adicional
+
+<ParamField body="tipo_cambio" type="decimal">
+  Tipo de cambio si la moneda es USD
+</ParamField>
+
+<ParamField body="dias_pago" type="string">
+  Plazo de pago (ej: "30 días", "Al contado")
+</ParamField>
+
+<ParamField body="asunto" type="string">
+  Asunto o título de la cotización (máx 255 caracteres)
+</ParamField>
+
+<ParamField body="observaciones" type="string">
+  Notas adicionales o términos y condiciones
+</ParamField>
+
+### Productos
+
+<ParamField body="productos" type="array" required>
+  Lista de productos cotizados (mínimo 1)
+  
+  <Expandable title="Estructura de producto">
+    <ParamField body="producto_id" type="integer" required>
+      ID del producto en la base de datos
+    </ParamField>
+    
+    <ParamField body="cantidad" type="decimal" required>
+      Cantidad del producto (mínimo 0.01)
+    </ParamField>
+    
+    <ParamField body="precio_unitario" type="decimal" required>
+      Precio unitario del producto (ya incluye IGV si aplica)
+    </ParamField>
+    
+    <ParamField body="precio_especial" type="decimal">
+      Precio especial/promocional. Si se especifica, se usa en lugar del precio_unitario.
+    </ParamField>
+    
+    <ParamField body="codigo" type="string">
+      Código del producto (opcional)
+    </ParamField>
+    
+    <ParamField body="nombre" type="string" required>
+      Nombre del producto
+    </ParamField>
+    
+    <ParamField body="descripcion" type="string">
+      Descripción adicional del producto
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Cuotas (Plan de Pagos)
+
+<ParamField body="cuotas" type="array">
+  Plan de pagos en cuotas (opcional)
+  
+  <Expandable title="Estructura de cuota">
+    <ParamField body="monto" type="decimal" required>
+      Monto de la cuota (mínimo 0)
+    </ParamField>
+    
+    <ParamField body="fecha_vencimiento" type="string" required>
+      Fecha de vencimiento (formato: YYYY-MM-DD)
+    </ParamField>
+    
+    <ParamField body="tipo" type="string" required>
+      Tipo de cuota: `inicial` (cuota inicial/adelanto) o `cuota` (cuota regular)
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Cálculo de Totales
+
+El sistema calcula automáticamente:
+
+1. **Monto Bruto**: Suma de (precio × cantidad) de todos los productos
+2. **Total**: Monto Bruto - Descuento
+3. Si `aplicar_igv = true`:
+   - **Subtotal** (Operaciones Gravadas): Total / 1.18
+   - **IGV**: Total - Subtotal
+4. Si `aplicar_igv = false`:
+   - **Subtotal**: Total
+   - **IGV**: 0
+
+<Note>
+  **IMPORTANTE**: Los precios ingresados ya deben incluir el IGV si `aplicar_igv = true`. El sistema desglosa el IGV del total para el comprobante.
+</Note>
+
+## Respuesta Exitosa
+
+<ResponseField name="success" type="boolean">
+  `true` si la cotización se creó exitosamente
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Mensaje de confirmación: "Cotización creada exitosamente"
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Cotización creada con relaciones cargadas
+  
+  <Expandable title="Estructura completa">
+    <ResponseField name="id" type="integer">
+      ID de la cotización creada
+    </ResponseField>
+    
+    <ResponseField name="numero" type="integer">
+      Número correlativo generado automáticamente
+    </ResponseField>
+    
+    <ResponseField name="fecha" type="string">
+      Fecha de emisión
+    </ResponseField>
+    
+    <ResponseField name="subtotal" type="decimal">
+      Base imponible (operaciones gravadas)
+    </ResponseField>
+    
+    <ResponseField name="igv" type="decimal">
+      Impuesto General a las Ventas (18%)
+    </ResponseField>
+    
+    <ResponseField name="total" type="decimal">
+      Total de la cotización
+    </ResponseField>
+    
+    <ResponseField name="estado" type="string">
+      Estado inicial: `pendiente`
+    </ResponseField>
+    
+    <ResponseField name="cliente" type="object">
+      Datos del cliente asociado (si aplica)
+    </ResponseField>
+    
+    <ResponseField name="detalles" type="array">
+      Lista de productos cotizados
+    </ResponseField>
+    
+    <ResponseField name="cuotas" type="array">
+      Plan de pagos en cuotas (si aplica)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Solicitud
+
+```json
+{
+  "fecha": "2026-03-06",
+  "id_cliente": 45,
+  "direccion": "Av. Los Pinos 456, San Isidro",
+  "moneda": "PEN",
+  "tipo_cambio": null,
+  "dias_pago": "30 días",
+  "asunto": "Cotización para proyecto de implementación",
+  "observaciones": "Precios válidos por 15 días. Incluye instalación.",
+  "aplicar_igv": true,
+  "descuento": 50.00,
+  "productos": [
+    {
+      "producto_id": 123,
+      "codigo": "PROD-001",
+      "nombre": "Laptop HP ProBook 450 G9",
+      "descripcion": "Intel Core i7, 16GB RAM, 512GB SSD",
+      "cantidad": 5,
+      "precio_unitario": 3540.00,
+      "precio_especial": 3400.00
+    },
+    {
+      "producto_id": 124,
+      "codigo": "PROD-002",
+      "nombre": "Mouse Inalámbrico Logitech",
+      "cantidad": 5,
+      "precio_unitario": 118.00,
+      "precio_especial": null
+    }
+  ],
+  "cuotas": [
+    {
+      "monto": 5000.00,
+      "fecha_vencimiento": "2026-03-15",
+      "tipo": "inicial"
+    },
+    {
+      "monto": 5550.00,
+      "fecha_vencimiento": "2026-04-15",
+      "tipo": "cuota"
+    },
+    {
+      "monto": 5550.00,
+      "fecha_vencimiento": "2026-05-15",
+      "tipo": "cuota"
+    }
+  ]
+}
+```
+
+## Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "message": "Cotización creada exitosamente",
+  "data": {
+    "id": 16,
+    "numero": 16,
+    "fecha": "2026-03-06",
+    "id_cliente": 45,
+    "cliente_nombre": null,
+    "direccion": "Av. Los Pinos 456, San Isidro",
+    "subtotal": 17000.00,
+    "igv": 3060.00,
+    "total": 20060.00,
+    "descuento": 50.00,
+    "aplicar_igv": true,
+    "moneda": "PEN",
+    "tipo_cambio": null,
+    "dias_pago": "30 días",
+    "asunto": "Cotización para proyecto de implementación",
+    "observaciones": "Precios válidos por 15 días. Incluye instalación.",
+    "estado": "pendiente",
+    "id_empresa": 1,
+    "id_usuario": 3,
+    "cliente": {
+      "id_cliente": 45,
+      "documento": "20123456789",
+      "datos": "DISTRIBUIDORA COMERCIAL SAC"
+    },
+    "detalles": [
+      {
+        "id": 89,
+        "producto_id": 123,
+        "codigo": "PROD-001",
+        "nombre": "Laptop HP ProBook 450 G9",
+        "descripcion": "Intel Core i7, 16GB RAM, 512GB SSD",
+        "cantidad": 5,
+        "precio_unitario": 3540.00,
+        "precio_especial": 3400.00,
+        "subtotal": 17000.00
+      },
+      {
+        "id": 90,
+        "producto_id": 124,
+        "codigo": "PROD-002",
+        "nombre": "Mouse Inalámbrico Logitech",
+        "cantidad": 5,
+        "precio_unitario": 118.00,
+        "precio_especial": null,
+        "subtotal": 590.00
+      }
+    ],
+    "cuotas": [
+      {
+        "id": 23,
+        "numero_cuota": 1,
+        "monto": 5000.00,
+        "fecha_vencimiento": "2026-03-15",
+        "tipo": "inicial"
+      },
+      {
+        "id": 24,
+        "numero_cuota": 2,
+        "monto": 5550.00,
+        "fecha_vencimiento": "2026-04-15",
+        "tipo": "cuota"
+      },
+      {
+        "id": 25,
+        "numero_cuota": 3,
+        "monto": 5550.00,
+        "fecha_vencimiento": "2026-05-15",
+        "tipo": "cuota"
+      }
+    ]
+  }
+}
+```
+
+## Códigos de Error
+
+<ResponseField name="422" type="error">
+  Errores de validación (campos requeridos, formatos incorrectos, etc.)
+</ResponseField>
+
+<ResponseField name="500" type="error">
+  Error interno al crear la cotización. Se hace rollback de la transacción.
+</ResponseField>
+
+## Notas de Implementación
+
+- La operación se ejecuta dentro de una transacción de base de datos (`DB::beginTransaction`)
+- El número correlativo se genera automáticamente basado en la última cotización de la empresa
+- Si el cliente no existe y se proporciona `cliente_documento`, se crea automáticamente con tipo de documento inferido por la longitud
+- Los precios especiales tienen prioridad sobre los precios unitarios en el cálculo
+- El formato del número para mostrar es: `COT-` + número con 6 dígitos (ej: `COT-000016`)

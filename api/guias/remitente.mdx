@@ -1,0 +1,737 @@
+---
+title: 'Guía de Remisión - Remitente'
+description: 'Crear y enviar guías de remisión electrónicas a SUNAT GRE usando el flujo asíncrono basado en tickets'
+---
+
+## Descripción
+
+Las Guías de Remisión Electrónicas (GRE tipo 09) son documentos obligatorios para el traslado de bienes. La empresa **remitente** (quien envía la mercadería) emite este tipo de guía cuando:
+
+- Realiza traslado de mercadería propia
+- Vende productos y coordina el envío
+- Transfiere stock entre almacenes
+- Realiza devoluciones o consignaciones
+
+El sistema genera automáticamente la serie **T001** para guías de remitente.
+
+## Flujo de Trabajo (Asíncrono GRE API)
+
+<Warning>
+  Las guías de remisión usan un flujo **asíncrono** diferente al de facturas/boletas.
+</Warning>
+
+1. **Crear guía**: `POST /api/guia-remision` - Genera el registro y XML firmado
+2. **Enviar a SUNAT GRE**: `POST /api/guia-remision/{id}/enviar` - Envío asíncrono vía REST, devuelve **ticket**
+3. **Consultar ticket**: `POST /api/guia-remision/{id}/consultar-ticket` - Verifica estado y descarga CDR
+4. **Obtener CDR**: `GET /api/guia-remision/{id}/cdr` - Descarga la constancia cuando esté disponible
+
+### Diferencia con Facturas/Boletas
+
+| Aspecto | Facturas/Boletas | Guías de Remisión |
+|---------|------------------|-------------------|
+| Protocolo | SOAP | REST (GRE API) |
+| Flujo | Sincrónico | Asíncrono (ticket) |
+| Autenticación | Credenciales SOL | OAuth 2.0 + SOL |
+| Respuesta inmediata | CDR | Ticket |
+| Consulta posterior | No necesaria | Obligatoria |
+
+## POST /api/guia-remision
+
+Crea una nueva guía de remisión.
+
+### Request Body
+
+#### Destinatario
+
+<ParamField body="destinatario_tipo_doc" type="string" required>
+  Tipo de documento del destinatario: `1` (DNI), `4` (Carnet Extranjería), `6` (RUC)
+</ParamField>
+
+<ParamField body="destinatario_documento" type="string" required>
+  Número de documento del destinatario (máx 15 caracteres)
+</ParamField>
+
+<ParamField body="destinatario_nombre" type="string" required>
+  Razón social o nombre completo del destinatario (máx 255 caracteres)
+</ParamField>
+
+<ParamField body="destinatario_direccion" type="string" required>
+  Dirección del destinatario (máx 500 caracteres)
+</ParamField>
+
+<ParamField body="destinatario_ubigeo" type="string">
+  Código ubigeo INEI (6 dígitos). Ejemplo: `150101` = Lima-Lima-Lima
+</ParamField>
+
+#### Traslado
+
+<ParamField body="motivo_traslado" type="string" required>
+  Código de motivo de traslado (2 dígitos). Ver tabla de motivos abajo
+</ParamField>
+
+<ParamField body="descripcion_motivo" type="string">
+  Descripción adicional del motivo (máx 255 caracteres)
+</ParamField>
+
+<ParamField body="fecha_traslado" type="date" required>
+  Fecha en que se realizará el traslado (formato: YYYY-MM-DD)
+</ParamField>
+
+<ParamField body="peso_total" type="decimal" required>
+  Peso total de la mercadería (mínimo 0.001)
+</ParamField>
+
+<ParamField body="und_peso_total" type="string" default="KGM">
+  Unidad de medida del peso: `KGM` (kilogramos), `TNE` (toneladas)
+</ParamField>
+
+<ParamField body="ubigeo_partida" type="string">
+  Ubigeo del punto de partida (usa dirección de empresa si se omite)
+</ParamField>
+
+<ParamField body="dir_partida" type="string">
+  Dirección de partida (usa dirección de empresa si se omite)
+</ParamField>
+
+#### Transporte
+
+<ParamField body="mod_transporte" type="string" required>
+  Modalidad de transporte: `01` (transporte público), `02` (transporte privado)
+</ParamField>
+
+##### Si mod_transporte = '01' (Transporte Público)
+
+<ParamField body="transportista_tipo_doc" type="string" required>
+  Tipo de documento del transportista: `6` (RUC)
+</ParamField>
+
+<ParamField body="transportista_documento" type="string" required>
+  RUC de la empresa de transporte (11 dígitos)
+</ParamField>
+
+<ParamField body="transportista_nombre" type="string" required>
+  Razón social de la empresa de transporte (máx 255 caracteres)
+</ParamField>
+
+<ParamField body="transportista_nro_mtc" type="string">
+  Número de inscripción MTC (máx 20 caracteres)
+</ParamField>
+
+##### Si mod_transporte = '02' (Transporte Privado)
+
+<ParamField body="vehiculo_m1l" type="boolean" default="false">
+  Indica si el vehículo es categoría M1 o L (exime requisitos de conductor y placa)
+</ParamField>
+
+**Si `vehiculo_m1l = false` (vehículo no M1/L), todos estos campos son obligatorios:**
+
+<ParamField body="conductor_tipo_doc" type="string" required>
+  Tipo de documento del conductor: `1` (DNI), `4` (Carnet Extranjería)
+</ParamField>
+
+<ParamField body="conductor_documento" type="string" required>
+  Número de documento del conductor (máx 15 caracteres)
+</ParamField>
+
+<ParamField body="conductor_nombres" type="string" required>
+  Nombres del conductor (máx 255 caracteres)
+</ParamField>
+
+<ParamField body="conductor_apellidos" type="string" required>
+  Apellidos del conductor (máx 255 caracteres)
+</ParamField>
+
+<ParamField body="conductor_licencia" type="string" required>
+  Número de licencia de conducir (máx 20 caracteres)
+</ParamField>
+
+<ParamField body="vehiculo_placa" type="string" required>
+  Placa del vehículo (máx 10 caracteres)
+</ParamField>
+
+**Si `vehiculo_m1l = true`, todos estos campos son opcionales.**
+
+#### Mercadería
+
+<ParamField body="detalles" type="array" required>
+  Lista de ítems a trasladar (mínimo 1)
+</ParamField>
+
+<ParamField body="detalles[].descripcion" type="string" required>
+  Descripción del ítem
+</ParamField>
+
+<ParamField body="detalles[].cantidad" type="decimal" required>
+  Cantidad del ítem (mínimo 0.001)
+</ParamField>
+
+<ParamField body="detalles[].unidad" type="string" default="NIU">
+  Unidad de medida: `NIU` (unidades), `KGM` (kilogramos), etc.
+</ParamField>
+
+<ParamField body="detalles[].codigo" type="string">
+  Código interno del producto (máx 30 caracteres)
+</ParamField>
+
+<ParamField body="detalles[].id_producto" type="integer">
+  ID del producto en el sistema (opcional)
+</ParamField>
+
+#### Otros
+
+<ParamField body="id_venta" type="integer">
+  ID de la venta relacionada (opcional)
+</ParamField>
+
+<ParamField body="observaciones" type="string">
+  Observaciones adicionales
+</ParamField>
+
+### Motivos de Traslado (Catálogo SUNAT 20)
+
+| Código | Descripción |
+|--------|-------------|
+| 01 | Venta |
+| 02 | Compra |
+| 03 | Traslado entre establecimientos de la misma empresa |
+| 04 | Traslado emisor itinerante CP |
+| 05 | Traslado a zona primaria |
+| 06 | Importación |
+| 07 | Exportación |
+| 08 | Venta con entrega a terceros |
+| 09 | Traslado de bienes para transformación |
+| 13 | Otros |
+| 14 | Venta sujeta a confirmación del comprador |
+| 18 | Traslado por emisor itinerante de bienes |
+| 19 | Traslado por devolución |
+
+### Lógica del Servidor
+
+1. Valida todos los campos según la modalidad de transporte y categoría de vehículo
+2. Asigna serie fija **T001** y genera número correlativo
+3. Sincroniza con `documentos_empresas` para numeración base configurable
+4. Usa dirección de empresa como punto de partida si no se especifica
+5. Usa ubigeo de Lima (150101) como fallback para llegada
+6. Crea registros en `guia_remision` y `guia_remision_detalle`
+7. Genera XML UBL 2.1 versión 2022 para GRE
+8. Firma digitalmente el XML con certificado PEM
+9. Calcula hash CPE
+10. Almacena XML en `storage/app/sunat/xml/{ruc}/`
+
+### Response
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Objeto de la guía de remisión creada
+  
+  <Expandable title="Estructura de data">
+    <ResponseField name="id" type="integer">
+      ID interno de la guía
+    </ResponseField>
+    
+    <ResponseField name="serie" type="string">
+      Serie fija: "T001"
+    </ResponseField>
+    
+    <ResponseField name="numero" type="integer">
+      Número correlativo
+    </ResponseField>
+    
+    <ResponseField name="fecha_emision" type="date">
+      Fecha de emisión de la guía
+    </ResponseField>
+    
+    <ResponseField name="fecha_traslado" type="date">
+      Fecha programada de traslado
+    </ResponseField>
+    
+    <ResponseField name="motivo_traslado" type="string">
+      Código del motivo
+    </ResponseField>
+    
+    <ResponseField name="mod_transporte" type="string">
+      Modalidad: "01" o "02"
+    </ResponseField>
+    
+    <ResponseField name="peso_total" type="decimal">
+      Peso total en kilogramos/toneladas
+    </ResponseField>
+    
+    <ResponseField name="estado" type="string">
+      Estado: `pendiente`, `enviado`, `aceptado`, `rechazado`
+    </ResponseField>
+    
+    <ResponseField name="nombre_xml" type="string">
+      Nombre del archivo XML (formato: {RUC}-09-T001-{NUMERO})
+    </ResponseField>
+    
+    <ResponseField name="hash_cpe" type="string">
+      Hash SHA256 del XML firmado
+    </ResponseField>
+    
+    <ResponseField name="detalles" type="array">
+      Lista de ítems de mercadería
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="xml" type="object">
+  Información sobre el XML generado
+</ResponseField>
+
+### Ejemplo de Request (Transporte Privado)
+
+```json
+{
+  "destinatario_tipo_doc": "6",
+  "destinatario_documento": "20456789012",
+  "destinatario_nombre": "DISTRIBUIDORA NORTE SAC",
+  "destinatario_direccion": "AV. BENAVIDES 1234, MIRAFLORES",
+  "destinatario_ubigeo": "150122",
+  "motivo_traslado": "01",
+  "descripcion_motivo": "Venta según factura F001-523",
+  "mod_transporte": "02",
+  "fecha_traslado": "2026-03-07",
+  "peso_total": 85.5,
+  "und_peso_total": "KGM",
+  "vehiculo_m1l": false,
+  "conductor_tipo_doc": "1",
+  "conductor_documento": "12345678",
+  "conductor_nombres": "JUAN CARLOS",
+  "conductor_apellidos": "PEREZ GOMEZ",
+  "conductor_licencia": "Q12345678",
+  "vehiculo_placa": "ABC123",
+  "detalles": [
+    {
+      "descripcion": "CAJAS DE CERAMICA 60X60 CM",
+      "cantidad": 50,
+      "unidad": "NIU",
+      "codigo": "CER-6060"
+    },
+    {
+      "descripcion": "PEGAMENTO PARA CERAMICA",
+      "cantidad": 20,
+      "unidad": "KGM",
+      "codigo": "PEG-001"
+    }
+  ],
+  "observaciones": "Entregar en horario de oficina"
+}
+```
+
+### Ejemplo de Request (Transporte Público)
+
+```json
+{
+  "destinatario_tipo_doc": "6",
+  "destinatario_documento": "20456789012",
+  "destinatario_nombre": "COMERCIAL DEL SUR EIRL",
+  "destinatario_direccion": "JR. CUSCO 567, AREQUIPA",
+  "motivo_traslado": "01",
+  "mod_transporte": "01",
+  "fecha_traslado": "2026-03-08",
+  "peso_total": 1.250,
+  "und_peso_total": "TNE",
+  "transportista_tipo_doc": "6",
+  "transportista_documento": "20123456789",
+  "transportista_nombre": "TRANSPORTES RAPIDITOS SAC",
+  "transportista_nro_mtc": "MTC-2024-12345",
+  "detalles": [
+    {
+      "descripcion": "PALLETS DE PRODUCTOS VARIOS",
+      "cantidad": 25,
+      "unidad": "NIU"
+    }
+  ]
+}
+```
+
+### Ejemplo de Response (201 Created)
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": 87,
+    "serie": "T001",
+    "numero": 456,
+    "fecha_emision": "2026-03-06",
+    "fecha_traslado": "2026-03-07",
+    "destinatario_documento": "20456789012",
+    "destinatario_nombre": "DISTRIBUIDORA NORTE SAC",
+    "motivo_traslado": "01",
+    "descripcion_motivo": "Venta según factura F001-523",
+    "mod_transporte": "02",
+    "peso_total": "85.500",
+    "und_peso_total": "KGM",
+    "ubigeo_partida": "150101",
+    "dir_partida": "AV. REPUBLICA 1234, LIMA",
+    "ubigeo_llegada": "150122",
+    "dir_llegada": "AV. BENAVIDES 1234, MIRAFLORES",
+    "conductor_documento": "12345678",
+    "conductor_nombres": "JUAN CARLOS",
+    "conductor_apellidos": "PEREZ GOMEZ",
+    "conductor_licencia": "Q12345678",
+    "vehiculo_placa": "ABC123",
+    "vehiculo_m1l": false,
+    "estado": "pendiente",
+    "nombre_xml": "20612706702-09-T001-00000456",
+    "hash_cpe": "zX8mW5kL3pN...",
+    "xml_url": "sunat/xml/20612706702/20612706702-09-T001-00000456.xml",
+    "detalles": [
+      {
+        "descripcion": "CAJAS DE CERAMICA 60X60 CM",
+        "cantidad": "50.000",
+        "unidad": "NIU",
+        "codigo": "CER-6060"
+      },
+      {
+        "descripcion": "PEGAMENTO PARA CERAMICA",
+        "cantidad": "20.000",
+        "unidad": "KGM",
+        "codigo": "PEG-001"
+      }
+    ]
+  },
+  "xml": {
+    "success": true,
+    "nombre_archivo": "20612706702-09-T001-00000456",
+    "hash": "zX8mW5kL3pN..."
+  }
+}
+```
+
+## POST /api/guia-remision/{id}/enviar
+
+Envía la guía de remisión a SUNAT GRE. Devuelve un **ticket** para consulta posterior.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  ID de la guía de remisión a enviar
+</ParamField>
+
+### Flujo SUNAT GRE (Asíncrono)
+
+1. **Autenticación OAuth 2.0**:
+   - Endpoint: `https://api-seguridad.sunat.gob.pe/v1/clientessol/{client_id}/oauth2/token/`
+   - Credenciales: `gre_client_id` + `gre_client_secret` (configuradas por empresa)
+   - Scope: `https://api-cpe.sunat.gob.pe`
+   - Grant type: `password` (usa RUC + SOL)
+   - Respuesta: Access token JWT
+
+2. **Preparación del archivo**:
+   - Lee el XML firmado
+   - Crea un archivo ZIP con el XML
+   - Calcula hash SHA-256 del ZIP
+   - Codifica el ZIP en base64
+
+3. **Envío a GRE API**:
+   - Endpoint: `https://api-cpe.sunat.gob.pe/v1/contribuyente/gem/comprobantes/{nombre}`
+   - Método: POST
+   - Authorization: `Bearer {access_token}`
+   - Body JSON:
+     ```json
+     {
+       "archivo": {
+         "nomArchivo": "20612706702-09-T001-00000456.zip",
+         "arcGreZip": "UEsDBAoAAAAAAA...",
+         "hashZip": "abc123..."
+       }
+     }
+     ```
+   - Respuesta: `{ "numTicket": "16827364" }`
+
+4. **Actualización local**:
+   - Cambia estado a `enviado`
+   - Almacena el `ticket_sunat`
+
+Ver `SunatService::enviarGuiaRemision()` (línea 766).
+
+### Response (Éxito)
+
+<ResponseField name="success" type="boolean">
+  true si se obtuvo el ticket correctamente
+</ResponseField>
+
+<ResponseField name="ticket" type="string">
+  Número de ticket para consulta posterior
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Mensaje informativo
+</ResponseField>
+
+### Response (Error)
+
+<ResponseField name="success" type="boolean">
+  false si hubo error
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Descripción del error
+</ResponseField>
+
+### Ejemplo de Response (Éxito)
+
+```json
+{
+  "success": true,
+  "ticket": "16827364",
+  "message": "Guía enviada. Use el ticket para consultar el estado."
+}
+```
+
+### Ejemplo de Response (Error)
+
+```json
+{
+  "success": false,
+  "message": "SUNAT rechazó la guía: El RUC no está autorizado para emitir guías electrónicas"
+}
+```
+
+## POST /api/guia-remision/{id}/consultar-ticket
+
+Consulta el estado de procesamiento en SUNAT usando el ticket obtenido al enviar.
+
+### Path Parameters
+
+<ParamField path="id" type="integer" required>
+  ID de la guía de remisión
+</ParamField>
+
+### Flujo de Consulta
+
+1. Valida que la guía tenga un `ticket_sunat`
+2. Se autentica nuevamente con OAuth 2.0
+3. Consulta el ticket en GRE API:
+   - Endpoint: `https://api-cpe.sunat.gob.pe/v1/contribuyente/gem/comprobantes/envios/{ticket}`
+   - Método: GET
+   - Authorization: `Bearer {access_token}`
+4. Procesa la respuesta según `codRespuesta`:
+   - **"0"**: Aceptado → Descarga CDR, actualiza estado a `aceptado`
+   - **"98"**: En proceso → Usuario debe reintentar después
+   - **Otro código**: Rechazado → Actualiza estado a `rechazado`
+
+Ver `SunatService::consultarTicketGuia()` (línea 844).
+
+### Response (Aceptado)
+
+<ResponseField name="success" type="boolean">
+  true
+</ResponseField>
+
+<ResponseField name="codigo" type="string">
+  "0" (aceptado)
+</ResponseField>
+
+<ResponseField name="mensaje" type="string">
+  "Guía aceptada por SUNAT."
+</ResponseField>
+
+### Response (En Proceso)
+
+<ResponseField name="success" type="boolean">
+  true (no es error, pero no está listo)
+</ResponseField>
+
+<ResponseField name="codigo" type="string">
+  "98"
+</ResponseField>
+
+<ResponseField name="mensaje" type="string">
+  "En proceso. Intente nuevamente en unos segundos."
+</ResponseField>
+
+<ResponseField name="en_proceso" type="boolean">
+  true (indica que debe seguir consultando)
+</ResponseField>
+
+### Response (Rechazado)
+
+<ResponseField name="success" type="boolean">
+  false
+</ResponseField>
+
+<ResponseField name="codigo" type="string">
+  Código de error de SUNAT
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Descripción del error
+</ResponseField>
+
+### Ejemplo de Uso (Polling)
+
+```javascript
+// 1. Enviar guía
+const envio = await fetch('/api/guia-remision/87/enviar', { method: 'POST' });
+const { ticket } = await envio.json();
+
+// 2. Consultar ticket cada 3 segundos hasta obtener respuesta definitiva
+const consultar = async () => {
+  const response = await fetch('/api/guia-remision/87/consultar-ticket', { method: 'POST' });
+  const data = await response.json();
+  
+  if (data.en_proceso) {
+    // Sigue en proceso, reintentar en 3 segundos
+    setTimeout(consultar, 3000);
+  } else if (data.success) {
+    // Aceptado por SUNAT
+    console.log('Guía aceptada:', data.mensaje);
+  } else {
+    // Rechazado
+    console.error('Guía rechazada:', data.message);
+  }
+};
+
+// Esperar 5 segundos antes de la primera consulta
+setTimeout(consultar, 5000);
+```
+
+## GET /api/guia-remision
+
+Obtiene lista paginada de guías de remisión.
+
+### Query Parameters
+
+<ParamField query="page" type="integer" default="1">
+  Número de página
+</ParamField>
+
+### Response
+
+Objeto de paginación Laravel con 15 items por página.
+
+## GET /api/guia-remision/{id}
+
+Obtiene detalle completo de una guía específica.
+
+## GET /api/guia-remision/{id}/cdr
+
+Descarga el archivo CDR (Constancia de Recepción) en formato ZIP.
+
+## GET /api/guia-remision/xml/{nombre}
+
+Descarga el archivo XML de la guía.
+
+## GET /api/guia-remision/proximo-numero
+
+Obtiene el próximo número correlativo para serie T001.
+
+### Response
+
+```json
+{
+  "success": true,
+  "numero": 457,
+  "numero_completo": "T001-00000457"
+}
+```
+
+## GET /api/guia-remision/motivos
+
+Obtiene la lista de motivos de traslado disponibles.
+
+### Response
+
+```json
+[
+  {
+    "id": 1,
+    "codigo": "01",
+    "descripcion": "Venta",
+    "estado": true
+  },
+  {
+    "id": 2,
+    "codigo": "02",
+    "descripcion": "Compra",
+    "estado": true
+  }
+]
+```
+
+## GET /api/guia-remision/empresa-activa
+
+Obtiene datos de la empresa actual (útil para prellenar dirección de partida).
+
+## GET /api/guia-remision/ubigeos
+
+Busca ubigeos INEI.
+
+### Query Parameters
+
+<ParamField query="q" type="string">
+  Texto de búsqueda (nombre o código)
+</ParamField>
+
+### Response
+
+```json
+[
+  {
+    "id_ubigeo": "150101",
+    "nombre": "LIMA - LIMA - LIMA"
+  },
+  {
+    "id_ubigeo": "150122",
+    "nombre": "LIMA - LIMA - MIRAFLORES"
+  }
+]
+```
+
+## Notas Técnicas
+
+### GRE API vs SOAP
+
+La API GRE de SUNAT (guías electrónicas 2022) usa:
+- **REST** en lugar de SOAP
+- **OAuth 2.0** para autenticación
+- **Flujo asíncrono** con tickets
+- **Endpoints separados** de facturas/boletas
+
+### Credenciales OAuth
+
+Las empresas deben registrar su aplicación en SUNAT para obtener:
+- `gre_client_id`: ID de cliente OAuth
+- `gre_client_secret`: Secreto de cliente OAuth
+
+Estos se configuran por empresa en la base de datos. Si no están configurados, usa los valores por defecto de `config/sunat.php`.
+
+### Indicador M1/L
+
+Vehículos categoría M1 (automóviles) o L (motocicletas) están exentos de algunos requisitos. Si `vehiculo_m1l = true`, el XML incluye el indicador especial:
+```xml
+<cbc:IndicadorTrasladoVehiculoM1L>true</cbc:IndicadorTrasladoVehiculoM1L>
+```
+
+Esto permite que conductor y placa sean opcionales.
+
+Ver `SunatService::generarGuiaRemisionXml()` línea 594.
+
+### Dirección de Partida
+
+Si no se proporciona, usa automáticamente la dirección de la empresa emisora:
+```php
+$ubigeoPartida = $request->ubigeo_partida ?: ($empresa->ubigeo ?: '150101');
+$dirPartida = $request->dir_partida ?: ($empresa->direccion ?: '');
+```
+
+### Tiempo de Procesamiento
+
+SUNAT puede tardar entre **5 segundos y 2 minutos** en procesar una guía. El frontend debe implementar polling con intervalos de 3-5 segundos.
+
+## Errores Comunes
+
+| Código | Descripción | Solución |
+|--------|-------------|----------|
+| 2800 | RUC no autorizado para GRE | Activar GRE en SUNAT Operaciones en Línea |
+| 4000 | Error en OAuth | Verificar client_id y client_secret |
+| 2324 | Datos de transporte incompletos | Verificar conductor/vehículo según modalidad |
+| 98 | En proceso | Normal, seguir consultando el ticket |
+| 422 | XML no generado | Llamar primero a `POST /api/guia-remision` |

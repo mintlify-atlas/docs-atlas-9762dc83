@@ -1,0 +1,565 @@
+---
+title: Módulo de Cotizaciones
+description: Sistema de cotizaciones con conversión automática a ventas y plan de pagos
+---
+
+# Módulo de Cotizaciones
+
+El módulo de cotizaciones permite crear presupuestos formales para clientes, con posibilidad de convertirlos automáticamente en facturas o boletas. Soporta múltiples monedas, descuentos, cuotas de pago y productos personalizados.
+
+## Características Principales
+
+<CardGroup cols={2}>
+  <Card title="Presupuestos Formales" icon="file-contract">
+    Genera cotizaciones profesionales con logo y datos de la empresa
+  </Card>
+  <Card title="Conversión a Venta" icon="exchange">
+    Convierte cotizaciones aprobadas en facturas/boletas con un clic
+  </Card>
+  <Card title="Plan de Pagos" icon="calendar-days">
+    Define cuotas con fechas de vencimiento y montos personalizados
+  </Card>
+  <Card title="Clientes Libres" icon="user">
+    Crea cotizaciones sin cliente registrado usando nombre libre
+  </Card>
+</CardGroup>
+
+## Estados de Cotización
+
+Cada cotización puede estar en uno de estos estados:
+
+<AccordionGroup>
+  <Accordion title="Pendiente" icon="clock">
+    Recién creada, esperando respuesta del cliente.
+  </Accordion>
+  
+  <Accordion title="Aprobada" icon="circle-check">
+    Cliente aceptó la cotización. Se puede convertir a venta.
+  </Accordion>
+  
+  <Accordion title="Rechazada" icon="circle-xmark">
+    Cliente rechazó la cotización o se eliminó.
+  </Accordion>
+  
+  <Accordion title="Vencida" icon="calendar-xmark">
+    La fecha de validez expiró sin respuesta.
+  </Accordion>
+</AccordionGroup>
+
+## Flujo de Trabajo
+
+<Steps>
+  <Step title="Seleccionar Cliente">
+    Elige un cliente existente o ingresa datos libres:
+    ```php
+    // CotizacionController.php:112-137
+    $idCliente = $request->id_cliente;
+    $clienteNombre = null;
+
+    if (!$idCliente && $request->cliente_documento) {
+        // Buscar o crear cliente por documento
+        $clienteModel = Cliente::where('documento', $request->cliente_documento)
+            ->where('id_empresa', $idEmpresa)
+            ->first();
+
+        if (!$clienteModel) {
+            $clienteModel = Cliente::create([...]);
+        }
+        $idCliente = $clienteModel->id_cliente;
+    } elseif (!$idCliente) {
+        // Cliente libre: guardar solo nombre
+        $clienteNombre = $request->cliente_nombre;
+    }
+    ```
+  </Step>
+  
+  <Step title="Agregar Productos">
+    Selecciona productos del catálogo:
+    - **Precio unitario**: Precio del catálogo
+    - **Precio especial**: Descuento personalizado para esta cotización
+    - **Cantidad**: Unidades a cotizar
+    ```json
+    {
+      "productos": [
+        {
+          "producto_id": 15,
+          "codigo": "PROD-001",
+          "nombre": "Laptop HP",
+          "cantidad": 5,
+          "precio_unitario": 2500.00,
+          "precio_especial": 2200.00
+        }
+      ]
+    }
+    ```
+  </Step>
+  
+  <Step title="Configurar Precios">
+    Define moneda, descuento e IGV:
+    - **Moneda**: PEN o USD
+    - **Tipo de cambio**: Solo si es USD
+    - **Descuento global**: Monto a descontar del total
+    - **Aplicar IGV**: Si incluye impuesto (18%)
+    ```php
+    // CotizacionController.php:145-161
+    $montoBruto = 0;
+    foreach ($request->productos as $prod) {
+        $precio = $prod['precio_especial'] ?? $prod['precio_unitario'];
+        $montoBruto += $precio * $prod['cantidad'];
+    }
+
+    $descuento = $request->descuento ?? 0;
+    $total = $montoBruto - $descuento;
+    
+    if ($request->aplicar_igv) {
+        $subtotal = $total / 1.18;
+        $igv = $total - $subtotal;
+    }
+    ```
+  </Step>
+  
+  <Step title="Definir Plan de Pagos">
+    Opcionalmente, crea cuotas:
+    ```json
+    {
+      "cuotas": [
+        {
+          "tipo": "inicial",
+          "monto": 5000.00,
+          "fecha_vencimiento": "2026-03-15"
+        },
+        {
+          "tipo": "cuota",
+          "monto": 5000.00,
+          "fecha_vencimiento": "2026-04-15"
+        }
+      ]
+    }
+    ```
+  </Step>
+  
+  <Step title="Generar Cotización">
+    El sistema asigna un número correlativo y crea el documento:
+    ```php
+    // CotizacionController.php:140-144
+    $ultimaCotizacion = Cotizacion::where('id_empresa', $idEmpresa)
+        ->orderBy('numero', 'desc')
+        ->first();
+    $numero = $ultimaCotizacion ? $ultimaCotizacion->numero + 1 : 1;
+    ```
+  </Step>
+</Steps>
+
+## Cálculo de Totales
+
+El sistema usa **precios con IGV incluido**:
+
+<Note>
+**Importante**: Los precios de venta en Perú suelen incluir IGV. El sistema calcula el subtotal dividiendo el total entre 1.18.
+</Note>
+
+```php
+// CotizacionController.php:145-161
+$montoBruto = 0;
+foreach ($request->productos as $prod) {
+    $precio = $prod['precio_especial'] ?? $prod['precio_unitario'];
+    $montoBruto += $precio * $prod['cantidad'];
+}
+
+$descuento = $request->descuento ?? 0;
+$total = $montoBruto - $descuento;  // Total con IGV incluido
+
+$igv = 0;
+$subtotal = $total;  // Base imponible
+
+if ($request->aplicar_igv) {
+    $subtotal = $total / 1.18;  // Operaciones Gravadas
+    $igv = $total - $subtotal;   // IGV = 18% del subtotal
+}
+```
+
+## Implementación Backend
+
+### Crear Cotización
+
+```php
+// app/Http/Controllers/CotizacionController.php:68-234
+
+public function store(Request $request)
+{
+    $validator = Validator::make($request->all(), [
+        'fecha' => 'required|date',
+        'id_cliente' => 'nullable|exists:clientes,id_cliente',
+        'cliente_documento' => 'nullable|string|max:11',
+        'cliente_nombre' => 'nullable|string|max:255',
+        'moneda' => 'required|in:PEN,USD',
+        'tipo_cambio' => 'nullable|numeric',
+        'aplicar_igv' => 'required|boolean',
+        'descuento' => 'nullable|numeric|min:0',
+        'productos' => 'required|array|min:1',
+        'productos.*.producto_id' => 'required|exists:productos,id_producto',
+        'productos.*.cantidad' => 'required|numeric|min:0.01',
+        'productos.*.precio_unitario' => 'required|numeric|min:0',
+        'cuotas' => 'nullable|array',
+    ]);
+
+    if ($validator->fails()) {
+        return response()->json([
+            'success' => false,
+            'errors' => $validator->errors()
+        ], 422);
+    }
+
+    DB::beginTransaction();
+
+    try {
+        $user = $request->user();
+        $idEmpresa = $user->id_empresa;
+
+        // Resolver cliente
+        $idCliente = $request->id_cliente;
+        $clienteNombre = null;
+
+        if (!$idCliente && $request->cliente_documento) {
+            $clienteModel = Cliente::where('documento', $request->cliente_documento)
+                ->where('id_empresa', $idEmpresa)
+                ->first();
+
+            if (!$clienteModel) {
+                $clienteModel = Cliente::create([...]);
+            }
+            $idCliente = $clienteModel->id_cliente;
+        } elseif (!$idCliente) {
+            $clienteNombre = $request->cliente_nombre ?: $request->cliente_datos;
+        }
+
+        // Generar número correlativo
+        $ultimaCotizacion = Cotizacion::where('id_empresa', $idEmpresa)
+            ->orderBy('numero', 'desc')
+            ->first();
+        $numero = $ultimaCotizacion ? $ultimaCotizacion->numero + 1 : 1;
+
+        // Calcular totales
+        $montoBruto = 0;
+        foreach ($request->productos as $prod) {
+            $precio = $prod['precio_especial'] ?? $prod['precio_unitario'];
+            $montoBruto += $precio * $prod['cantidad'];
+        }
+
+        $descuento = $request->descuento ?? 0;
+        $total = $montoBruto - $descuento;
+        
+        $igv = 0;
+        $subtotal = $total;
+
+        if ($request->aplicar_igv) {
+            $subtotal = $total / 1.18;
+            $igv = $total - $subtotal;
+        }
+
+        // Crear cotización
+        $cotizacion = Cotizacion::create([
+            'numero' => $numero,
+            'fecha' => $request->fecha,
+            'id_cliente' => $idCliente,
+            'cliente_nombre' => $clienteNombre,
+            'direccion' => $request->direccion,
+            'subtotal' => $subtotal,
+            'igv' => $igv,
+            'total' => $total,
+            'descuento' => $descuento,
+            'aplicar_igv' => $request->aplicar_igv,
+            'moneda' => $request->moneda,
+            'tipo_cambio' => $request->tipo_cambio,
+            'dias_pago' => $request->dias_pago,
+            'asunto' => $request->asunto,
+            'observaciones' => $request->observaciones,
+            'estado' => 'pendiente',
+            'id_empresa' => $idEmpresa,
+            'id_usuario' => $user->id,
+        ]);
+
+        // Crear detalles
+        foreach ($request->productos as $prod) {
+            $precio = $prod['precio_especial'] ?? $prod['precio_unitario'];
+            $subtotalDetalle = $precio * $prod['cantidad'];
+
+            CotizacionDetalle::create([
+                'cotizacion_id' => $cotizacion->id,
+                'producto_id' => $prod['producto_id'],
+                'codigo' => $prod['codigo'] ?? null,
+                'nombre' => $prod['nombre'],
+                'descripcion' => $prod['descripcion'] ?? null,
+                'cantidad' => $prod['cantidad'],
+                'precio_unitario' => $prod['precio_unitario'],
+                'precio_especial' => $prod['precio_especial'] ?? null,
+                'subtotal' => $subtotalDetalle,
+            ]);
+        }
+
+        // Crear cuotas
+        if ($request->has('cuotas') && is_array($request->cuotas)) {
+            foreach ($request->cuotas as $index => $cuota) {
+                CotizacionCuota::create([
+                    'cotizacion_id' => $cotizacion->id,
+                    'numero_cuota' => $index + 1,
+                    'monto' => $cuota['monto'],
+                    'fecha_vencimiento' => $cuota['fecha_vencimiento'],
+                    'tipo' => $cuota['tipo'] ?? 'cuota',
+                ]);
+            }
+        }
+
+        DB::commit();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Cotización creada exitosamente',
+            'data' => $cotizacion->load(['cliente', 'detalles', 'cuotas'])
+        ], 201);
+
+    } catch (\Exception $e) {
+        DB::rollBack();
+        return response()->json([
+            'success' => false,
+            'message' => 'Error: ' . $e->getMessage()
+        ], 500);
+    }
+}
+```
+
+### Actualizar Cotización
+
+La actualización elimina y recrea detalles y cuotas:
+
+```php
+// CotizacionController.php:343-346
+$cotizacion->detalles()->delete();
+$cotizacion->cuotas()->delete();
+
+// Crear nuevos detalles
+foreach ($request->productos as $prod) {
+    CotizacionDetalle::create([...]);
+}
+
+// Crear nuevas cuotas
+if ($request->has('cuotas')) {
+    foreach ($request->cuotas as $index => $cuota) {
+        CotizacionCuota::create([...]);
+    }
+}
+```
+
+## Conversión a Venta
+
+Cuando una cotización se aprueba, se marca como "aprobada":
+
+```php
+// VentasController.php:336-341 (al crear venta desde cotización)
+if (!empty($validated['cotizacion_id'])) {
+    Cotizacion::where('id', $validated['cotizacion_id'])
+        ->where('id_empresa', $user->id_empresa)
+        ->update(['estado' => 'aprobada']);
+}
+```
+
+<Note>
+La conversión NO es automática. El usuario debe crear manualmente una venta y vincularla con `cotizacion_id` en el request.
+</Note>
+
+## Cambiar Estado
+
+Endpoint para modificar el estado de una cotización:
+
+```php
+// CotizacionController.php:424-454
+public function cambiarEstado(Request $request, $id)
+{
+    $validator = Validator::make($request->all(), [
+        'estado' => 'required|in:pendiente,aprobada,rechazada,vencida',
+    ]);
+
+    if ($validator->fails()) {
+        return response()->json([
+            'success' => false,
+            'errors' => $validator->errors()
+        ], 422);
+    }
+
+    $user = $request->user();
+    $cotizacion = Cotizacion::where('id_empresa', $user->id_empresa)
+        ->findOrFail($id);
+        
+    $cotizacion->update(['estado' => $request->estado]);
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Estado actualizado',
+        'data' => $cotizacion
+    ]);
+}
+```
+
+## Número de Cotización
+
+El formato es COT-XXXXXX:
+
+```php
+// CotizacionController.php:459-480
+public function proximoNumero(Request $request)
+{
+    $user = $request->user();
+
+    $ultimaCotizacion = Cotizacion::where('id_empresa', $user->id_empresa)
+        ->orderBy('numero', 'desc')
+        ->first();
+
+    $proximoNumero = $ultimaCotizacion ? $ultimaCotizacion->numero + 1 : 1;
+
+    return response()->json([
+        'success' => true,
+        'numero' => 'COT-' . str_pad($proximoNumero, 6, '0', STR_PAD_LEFT)
+    ]);
+}
+```
+
+## Exportar PDF
+
+Las cotizaciones se pueden exportar a PDF usando mPDF:
+
+```php
+// app/Http/Controllers/Reportes/CotizacionPdfController.php
+
+public function generar($id)
+{
+    $cotizacion = Cotizacion::with([
+        'cliente', 'empresa', 'detalles.producto', 'cuotas'
+    ])->findOrFail($id);
+
+    $mpdf = new \Mpdf\Mpdf(['format' => 'A4']);
+    $html = view('reportes.cotizacion', ['cotizacion' => $cotizacion])->render();
+    $mpdf->WriteHTML($html);
+    
+    return $mpdf->Output('COT-' . $cotizacion->numero . '.pdf', 'I');
+}
+```
+
+## Vista de Listado
+
+El sistema usa una vista SQL optimizada:
+
+```php
+// CotizacionController.php:19-39
+public function index(Request $request)
+{
+    $user = $request->user();
+    $idEmpresa = $user->id_empresa;
+    
+    // Usa view_cotizaciones para mejor performance
+    $cotizaciones = DB::table('view_cotizaciones')
+        ->where('id_empresa', $idEmpresa)
+        ->orderBy('id', 'desc')
+        ->get();
+    
+    return response()->json([
+        'success' => true,
+        'data' => $cotizaciones
+    ]);
+}
+```
+
+## Tablas de Base de Datos
+
+| Tabla | Descripción | Campos Clave |
+|-------|-------------|-------------|
+| `cotizaciones` | Encabezado de la cotización | `id`, `numero`, `id_cliente`, `cliente_nombre`, `total`, `estado` |
+| `detalle_cotizaciones` | Productos cotizados | `cotizacion_id`, `producto_id`, `cantidad`, `precio_unitario`, `precio_especial` |
+| `cuotas_cotizacion` | Plan de pagos | `cotizacion_id`, `numero_cuota`, `monto`, `fecha_vencimiento`, `tipo` |
+| `view_cotizaciones` | Vista SQL optimizada | Join con cliente y usuario |
+
+## Modelo: Cotizacion
+
+```php
+// app/Models/Cotizacion.php
+
+class Cotizacion extends Model
+{
+    protected $table = 'cotizaciones';
+
+    protected $fillable = [
+        'numero', 'fecha', 'id_cliente', 'cliente_nombre',
+        'direccion', 'subtotal', 'igv', 'total', 'descuento',
+        'aplicar_igv', 'moneda', 'tipo_cambio', 'dias_pago',
+        'asunto', 'observaciones', 'estado', 'id_empresa', 'id_usuario'
+    ];
+
+    public function cliente()
+    {
+        return $this->belongsTo(Cliente::class, 'id_cliente');
+    }
+
+    public function detalles()
+    {
+        return $this->hasMany(CotizacionDetalle::class, 'cotizacion_id');
+    }
+
+    public function cuotas()
+    {
+        return $this->hasMany(CotizacionCuota::class, 'cotizacion_id');
+    }
+}
+```
+
+## Endpoints API
+
+<CardGroup cols={2}>
+  <Card title="Listar Cotizaciones" icon="list" href="/api/cotizaciones/listar">
+    GET /api/cotizaciones
+  </Card>
+  <Card title="Ver Detalle" icon="eye">
+    GET /api/cotizaciones/:id
+  </Card>
+  <Card title="Crear Cotización" icon="plus" href="/api/cotizaciones/crear">
+    POST /api/cotizaciones
+  </Card>
+  <Card title="Actualizar" icon="edit">
+    PUT /api/cotizaciones/:id
+  </Card>
+  <Card title="Cambiar Estado" icon="toggle-on">
+    POST /api/cotizaciones/:id/estado
+  </Card>
+  <Card title="Eliminar" icon="trash">
+    DELETE /api/cotizaciones/:id
+  </Card>
+</CardGroup>
+
+## Buenas Prácticas
+
+<Tip>
+**Recomendación**: Define una fecha de validez en las "Observaciones" para indicar cuánto tiempo es válida la cotización (ej: "Válido por 15 días").
+</Tip>
+
+<Note>
+Las cotizaciones NO afectan el stock ni generan movimientos contables. Solo son documentos informativos.
+</Note>
+
+<Warning>
+Cuando conviertas una cotización a venta, verifica que los productos aún tengan stock disponible.
+</Warning>
+
+## Próximos Pasos
+
+<CardGroup cols={2}>
+  <Card title="Convertir a Venta" icon="exchange" href="/api/cotizaciones/convertir-venta">
+    Aprende cómo crear ventas desde cotizaciones
+  </Card>
+  <Card title="Facturación" icon="file-invoice" href="/modulos/facturacion">
+    Sistema de ventas y comprobantes
+  </Card>
+  <Card title="Plan de Pagos" icon="calendar" href="/finanzas/cuentas-por-cobrar">
+    Gestión de cuotas y cobranzas
+  </Card>
+  <Card title="Reportes" icon="chart-bar" href="/guias/reportes-ventas">
+    Exporta cotizaciones a PDF y Excel
+  </Card>
+</CardGroup>

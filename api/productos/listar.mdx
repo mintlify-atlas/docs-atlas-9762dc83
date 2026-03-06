@@ -1,0 +1,227 @@
+---
+title: 'Listar Productos'
+api: 'GET /api/productos'
+---
+
+Obtiene el listado de productos activos de la empresa, filtrados por almacén, con información de categoría y unidad de medida.
+
+## Autenticación
+
+Requiere token Bearer y permiso `productos.view`.
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  Token de autenticación Bearer
+</ParamField>
+
+<ParamField header="X-Empresa-Activa" type="integer">
+  ID de la empresa activa (opcional, usa la empresa del usuario por defecto)
+</ParamField>
+
+## Query Parameters
+
+<ParamField query="almacen" type="string" default="1">
+  Filtrar por almacén: `1` o `2`
+</ParamField>
+
+<ParamField query="search" type="string">
+  Búsqueda por nombre, código o código de barras (limita resultados a 50 cuando se usa)
+</ParamField>
+
+<ParamField query="solo_con_stock" type="boolean" default="false">
+  Si es `true`, solo devuelve productos con cantidad > 0
+</ParamField>
+
+## Respuesta Exitosa
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Listado de productos ordenados por ID descendente
+  
+  <Expandable title="Estructura de producto">
+    <ResponseField name="id_producto" type="integer">
+      ID único del producto
+    </ResponseField>
+    
+    <ResponseField name="codigo" type="string">
+      Código interno del producto (auto-generado si no se proporciona)
+    </ResponseField>
+    
+    <ResponseField name="cod_barra" type="string">
+      Código de barras del producto
+    </ResponseField>
+    
+    <ResponseField name="nombre" type="string">
+      Nombre del producto
+    </ResponseField>
+    
+    <ResponseField name="descripcion" type="string">
+      Descripción detallada
+    </ResponseField>
+    
+    <ResponseField name="precio" type="decimal">
+      Precio de venta unitario (incluye IGV)
+    </ResponseField>
+    
+    <ResponseField name="precio_unidad" type="decimal">
+      Precio de venta por unidad
+    </ResponseField>
+    
+    <ResponseField name="precio_mayor" type="decimal">
+      Precio mayorista/distribuidor
+    </ResponseField>
+    
+    <ResponseField name="precio_menor" type="decimal">
+      Precio minorista
+    </ResponseField>
+    
+    <ResponseField name="costo" type="decimal">
+      Costo de adquisición (actualizado con última compra)
+    </ResponseField>
+    
+    <ResponseField name="cantidad" type="integer">
+      Stock disponible
+    </ResponseField>
+    
+    <ResponseField name="stock_minimo" type="integer">
+      Stock mínimo de alerta
+    </ResponseField>
+    
+    <ResponseField name="stock_maximo" type="integer">
+      Stock máximo recomendado
+    </ResponseField>
+    
+    <ResponseField name="moneda" type="string">
+      Moneda: `PEN` o `USD`
+    </ResponseField>
+    
+    <ResponseField name="almacen" type="string">
+      Almacén: `1` o `2`
+    </ResponseField>
+    
+    <ResponseField name="codsunat" type="string">
+      Código SUNAT del producto (catálogo)
+    </ResponseField>
+    
+    <ResponseField name="usar_barra" type="boolean">
+      Si el producto usa código de barras
+    </ResponseField>
+    
+    <ResponseField name="usar_multiprecio" type="boolean">
+      Si el producto tiene múltiples precios (mayor/menor)
+    </ResponseField>
+    
+    <ResponseField name="estado" type="string">
+      Estado: `1` (Activo) o `0` (Inactivo)
+    </ResponseField>
+    
+    <ResponseField name="imagen" type="string">
+      Ruta de la imagen del producto
+    </ResponseField>
+    
+    <ResponseField name="categoria" type="object">
+      Información de la categoría
+      <Expandable title="Campos">
+        <ResponseField name="id" type="integer">
+          ID de la categoría
+        </ResponseField>
+        <ResponseField name="nombre" type="string">
+          Nombre de la categoría
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    
+    <ResponseField name="unidad" type="object">
+      Unidad de medida
+      <Expandable title="Campos">
+        <ResponseField name="id" type="integer">
+          ID de la unidad
+        </ResponseField>
+        <ResponseField name="nombre" type="string">
+          Nombre de la unidad (ej: "UNIDAD", "KILOGRAMO")
+        </ResponseField>
+        <ResponseField name="codigo" type="string">
+          Código SUNAT (ej: "NIU", "KGM")
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id_producto": 345,
+      "codigo": "PROD-A1-00123",
+      "cod_barra": "7501234567890",
+      "nombre": "Laptop HP ProBook 450 G9",
+      "descripcion": "Intel Core i7, 16GB RAM, 512GB SSD",
+      "precio": 3540.00,
+      "precio_unidad": 3540.00,
+      "precio_mayor": 3400.00,
+      "precio_menor": 3500.00,
+      "costo": 2800.00,
+      "cantidad": 15,
+      "stock_minimo": 5,
+      "stock_maximo": 50,
+      "moneda": "PEN",
+      "almacen": "1",
+      "codsunat": "51121703",
+      "usar_barra": true,
+      "usar_multiprecio": true,
+      "estado": "1",
+      "imagen": "productos/laptop_hp_450.jpg",
+      "categoria": {
+        "id": 8,
+        "nombre": "LAPTOPS"
+      },
+      "unidad": {
+        "id": 3,
+        "nombre": "UNIDAD",
+        "codigo": "NIU"
+      }
+    }
+  ]
+}
+```
+
+## Códigos de Error
+
+<ResponseField name="500" type="error">
+  Error interno del servidor al obtener productos
+</ResponseField>
+
+## Uso Común
+
+### Búsqueda/Autocomplete
+
+```bash
+GET /api/productos?almacen=1&search=laptop&solo_con_stock=true
+```
+
+Devuelve hasta 50 productos con "laptop" en el nombre/código que tengan stock disponible.
+
+### Listado Completo
+
+```bash
+GET /api/productos?almacen=1
+```
+
+Devuelve todos los productos activos del almacén 1 (sin límite).
+
+## Notas de Implementación
+
+- Los productos se filtran automáticamente por `id_empresa` del usuario autenticado
+- Solo se devuelven productos con `estado = 1` (activos)
+- Las relaciones con `categoria` y `unidad` se cargan automáticamente (eager loading)
+- El parámetro `search` busca coincidencias parciales (LIKE) en nombre, código y código de barras
+- Cuando hay búsqueda, se limita a 50 resultados para optimizar el rendimiento
+- Sin búsqueda, se devuelven todos los productos del almacén

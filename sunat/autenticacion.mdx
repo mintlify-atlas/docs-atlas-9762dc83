@@ -1,0 +1,357 @@
+---
+title: 'Autenticación SUNAT'
+description: 'Configuración de credenciales SOL y certificados digitales'
+icon: 'key'
+---
+
+## Visión General
+
+El sistema se autentica con SUNAT mediante credenciales SOL y certificados digitales PEM para firmar documentos XML.
+
+<Info>
+El sistema soporta modo **Beta** (ambiente de pruebas) y **Producción** con cambio automático de credenciales.
+</Info>
+
+## Credenciales SOL
+
+### Usuario SOL (Clave SOL)
+
+SUNAT asigna a cada empresa:
+- **RUC**: Número de identificación tributaria (11 dígitos)
+- **Usuario SOL**: Generalmente el RUC + usuario secundario
+- **Clave SOL**: Contraseña del sistema
+
+### Configuración en el Sistema
+
+```php title="config/sunat.php:23"
+'beta' => [
+    'ruc' => '20000000001',
+    'usuario_sol' => 'MODDATOS',
+    'clave_sol' => 'moddatos',
+],
+```
+
+<Note>
+Las credenciales de prueba `MODDATOS/moddatos` son públicas y funcionan en el ambiente Beta de SUNAT.
+</Note>
+
+## Certificado Digital
+
+### Ubicación del Certificado
+
+Los certificados PEM se almacenan en:
+
+```
+storage/app/sunat/certificados/
+├── {RUC}-cert.pem        # Certificado por empresa
+└── cert.pem              # Certificado global de prueba
+```
+
+### Carga del Certificado
+
+```php title="SunatService.php:67"
+public function getCertificate(Empresa $empresa): string
+{
+    $certPath = storage_path("app/sunat/certificados/{$empresa->ruc}-cert.pem");
+
+    if (file_exists($certPath)) {
+        return file_get_contents($certPath);
+    }
+
+    // Fallback a certificado global de prueba
+    $globalCert = config('sunat.certificado_prueba');
+    if (file_exists($globalCert)) {
+        return file_get_contents($globalCert);
+    }
+
+    throw new \RuntimeException('No se encontró certificado PEM para la empresa ' . $empresa->ruc);
+}
+```
+
+<Warning>
+En producción, cada empresa DEBE tener su propio certificado digital válido emitido por una entidad certificadora autorizada por SUNAT.
+</Warning>
+
+## Inicialización de Greenter
+
+La clase `SunatService` configura el cliente Greenter:
+
+```php title="SunatService.php:42"
+public function getSee(Empresa $empresa, string $tipoDoc = 'facturacion'): See
+{
+    $see = new See();
+    
+    // Configurar endpoint según tipo de documento y modo
+    $endpoint = $this->getEndpoint($empresa, $tipoDoc);
+    $see->setService($endpoint);
+
+    // Cargar certificado
+    $certificate = $this->getCertificate($empresa);
+    $see->setCertificate($certificate);
+
+    // Configurar credenciales según modo
+    if ($empresa->modo !== 'production') {
+        $beta = config('sunat.beta');
+        $see->setClaveSOL($beta['ruc'], $beta['usuario_sol'], $beta['clave_sol']);
+    } else {
+        $see->setClaveSOL($empresa->ruc, $empresa->user_sol, $empresa->clave_sol);
+    }
+
+    return $see;
+}
+```
+
+## Endpoints SUNAT
+
+### Facturación (SOAP)
+
+```php title="config/sunat.php:6"
+'endpoints' => [
+    'facturacion' => [
+        'beta' => 'https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService',
+        'production' => 'https://e-factura.sunat.gob.pe/ol-ti-itcpfegem/billService',
+    ],
+],
+```
+
+Usado para:
+- Facturas (01)
+- Boletas (03)
+- Notas de Crédito (07)
+- Notas de Débito (08)
+- Resumen Diario
+- Comunicación de Baja
+
+### Guías de Remisión (SOAP Legacy)
+
+```php title="config/sunat.php:11"
+'guia' => [
+    'beta' => 'https://e-beta.sunat.gob.pe/ol-ti-itemision-guia-gem-beta/billService',
+    'production' => 'https://e-guiaremision.sunat.gob.pe/ol-ti-itemision-guia-gem/billService',
+],
+```
+
+Usado para guías de remisión en formato antiguo (deprecado).
+
+### GRE (Guías de Remisión Electrónica) REST API
+
+```php title="config/sunat.php:15"
+'gre' => [
+    'auth' => 'https://api-seguridad-test.sunat.gob.pe/v1',
+    'cpe' => 'https://api-cpe-test.sunat.gob.pe/v1',
+    'client_id' => env('SUNAT_GRE_CLIENT_ID', 'TU_ID_DE_PRUEBA'),
+    'client_secret' => env('SUNAT_GRE_CLIENT_SECRET', 'TU_SECRET_DE_PRUEBA'),
+],
+```
+
+Usado para guías de remisión en formato nuevo (2022+) mediante API REST.
+
+<Info>
+La GRE requiere credenciales OAuth adicionales (`client_id` y `client_secret`) obtenidas del portal SUNAT.
+</Info>
+
+## Selección de Endpoint
+
+```php title="SunatService.php:61"
+public function getEndpoint(Empresa $empresa, string $tipoDoc = 'facturacion'): string
+{
+    $modo = $empresa->modo !== 'production' ? 'beta' : 'production';
+    return config("sunat.endpoints.{$tipoDoc}.{$modo}");
+}
+```
+
+**Tipos de documento soportados:**
+- `facturacion`: Facturas, boletas, notas
+- `guia`: Guías de remisión SOAP
+- `gre`: Guías de remisión REST
+
+## Autenticación GRE (OAuth 2.0)
+
+Para envío de guías electrónicas modernas:
+
+```php title="SunatService.php:781"
+$authConfig = new Configuration();
+$authConfig->setHost(config('sunat.endpoints.gre.auth'));
+$authApi = new AuthApi(null, $authConfig);
+
+$username = $empresa->modo !== 'production'
+    ? config('sunat.beta.ruc') . config('sunat.beta.usuario_sol')
+    : $empresa->ruc . $empresa->user_sol;
+    
+$password = $empresa->modo !== 'production'
+    ? config('sunat.beta.clave_sol')
+    : $empresa->clave_sol;
+
+$token = $authApi->getToken(
+    'password',
+    'https://api-cpe.sunat.gob.pe',
+    $empresa->gre_client_id ?: config('sunat.endpoints.gre.client_id'),
+    $empresa->gre_client_secret ?: config('sunat.endpoints.gre.client_secret'),
+    $username,
+    $password
+);
+
+$cpeConfig = new Configuration();
+$cpeConfig->setHost(config('sunat.endpoints.gre.cpe'));
+$cpeConfig->setAccessToken($token->getAccessToken());
+```
+
+<Note>
+El token OAuth tiene una validez corta (generalmente 5-10 minutos). Se debe solicitar un nuevo token para cada envío.
+</Note>
+
+## Configuración de Empresa
+
+En la tabla `empresas`:
+
+```sql
+CREATE TABLE empresas (
+    id_empresa INT PRIMARY KEY,
+    ruc VARCHAR(11) NOT NULL,
+    razon_social VARCHAR(255),
+    user_sol VARCHAR(50),           -- Usuario SOL (sin RUC)
+    clave_sol VARCHAR(255),         -- Contraseña encriptada
+    gre_client_id VARCHAR(100),     -- OAuth Client ID para GRE
+    gre_client_secret VARCHAR(255), -- OAuth Secret para GRE
+    modo VARCHAR(20) DEFAULT 'beta' -- 'beta' o 'production'
+);
+```
+
+**Ejemplo de inserción:**
+
+```php
+Empresa::create([
+    'ruc' => '20612706702',
+    'razon_social' => 'SANTO DOMINGO SAC',
+    'user_sol' => 'USUARIO01',      // Solo el usuario, sin RUC
+    'clave_sol' => bcrypt('mi_clave_segura'),
+    'modo' => 'beta',
+]);
+```
+
+<Warning>
+NUNCA almacene la `clave_sol` en texto plano. Use `bcrypt()` o `Hash::make()` para encriptarla.
+</Warning>
+
+## Cambio de Modo Beta a Producción
+
+Para activar el modo producción:
+
+```php
+$empresa->update(['modo' => 'production']);
+```
+
+El sistema automáticamente:
+1. Cambiará al endpoint de producción
+2. Usará el RUC y credenciales reales de la empresa
+3. Requerirá certificado digital válido en `storage/app/sunat/certificados/{RUC}-cert.pem`
+
+## Obtención de Certificado Digital
+
+### Pasos para obtener certificado:
+
+<Steps>
+  <Step title="Solicitar certificado">
+    Contactar una entidad certificadora autorizada (ej: RENIEC, eCert)
+  </Step>
+  
+  <Step title="Validar identidad">
+    Presentar documentos legales de la empresa
+  </Step>
+  
+  <Step title="Recibir certificado">
+    Generalmente se entrega en formato .PFX o .P12
+  </Step>
+  
+  <Step title="Convertir a PEM">
+    Usar OpenSSL para convertir:
+    ```bash
+    openssl pkcs12 -in certificado.pfx -out cert.pem -nodes
+    ```
+  </Step>
+  
+  <Step title="Subir al servidor">
+    Colocar en `storage/app/sunat/certificados/{RUC}-cert.pem`
+  </Step>
+</Steps>
+
+## Validación de Credenciales
+
+Para probar las credenciales antes de envío:
+
+```php
+try {
+    $see = $sunatService->getSee($empresa);
+    // Si no lanza excepción, las credenciales son válidas
+    return ['success' => true, 'message' => 'Credenciales válidas'];
+} catch (\Exception $e) {
+    return ['success' => false, 'message' => $e->getMessage()];
+}
+```
+
+## Logs de Autenticación
+
+El sistema registra errores de autenticación:
+
+```php
+Log::error('SUNAT - Error de autenticación', [
+    'empresa' => $empresa->ruc,
+    'modo' => $empresa->modo,
+    'error' => $exception->getMessage(),
+]);
+```
+
+Los logs se almacenan en `storage/logs/laravel.log`.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Error: No se encontró certificado PEM">
+    **Causa**: Falta el archivo de certificado.
+    
+    **Solución**: 
+    - Verificar que existe `storage/app/sunat/certificados/{RUC}-cert.pem`
+    - O configurar certificado global de prueba en `config/sunat.php`
+  </Accordion>
+  
+  <Accordion title="Error: Credenciales inválidas (SOAP-ENV:Client)">
+    **Causa**: Usuario SOL o contraseña incorrectos.
+    
+    **Solución**:
+    - Verificar `user_sol` en tabla `empresas` (sin incluir el RUC)
+    - Verificar que `clave_sol` esté correctamente encriptada
+    - En beta, usar `MODDATOS/moddatos`
+  </Accordion>
+  
+  <Accordion title="Error: Client ID inválido (GRE)">
+    **Causa**: Credenciales OAuth incorrectas para GRE.
+    
+    **Solución**:
+    - Obtener `client_id` y `client_secret` desde el portal SUNAT
+    - Configurar en `.env` o en tabla `empresas`
+  </Accordion>
+  
+  <Accordion title="Error: Certificado expirado">
+    **Causa**: El certificado digital venció.
+    
+    **Solución**:
+    - Renovar certificado con la entidad certificadora
+    - Reemplazar archivo PEM con el nuevo certificado
+  </Accordion>
+</AccordionGroup>
+
+## Variables de Entorno
+
+En `.env`:
+
+```bash
+# SUNAT Configuration
+SUNAT_IGV=0.18
+
+# GRE OAuth Credentials (prueba)
+SUNAT_GRE_CLIENT_ID=test-client-id
+SUNAT_GRE_CLIENT_SECRET=test-client-secret
+
+# Paths
+SUNAT_CERT_PATH=storage/app/sunat/certificados/cert.pem
+```

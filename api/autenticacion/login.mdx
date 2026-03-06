@@ -1,0 +1,641 @@
+---
+title: 'POST /api/login'
+description: 'Autenticar usuario y obtener token de acceso'
+api: 'POST /api/login'
+---
+
+## Descripción
+
+Endpoint público para autenticar usuarios con email o nombre de usuario. Retorna un token JWT válido por 8 horas junto con información del usuario, empresas disponibles y permisos asignados.
+
+## Características
+
+- **Autenticación flexible**: Acepta email o username en el mismo campo
+- **Token de larga duración**: 8 horas de validez (28,800 segundos)
+- **Sesión dual**: Genera token Sanctum + sesión PHP para PDFs
+- **Carga de permisos**: Retorna permisos del rol en el login
+- **Multi-empresa**: Admin recibe lista de todas las empresas
+
+## Request
+
+### Headers
+
+```http
+Content-Type: application/json
+```
+
+<Info>
+Este endpoint **no requiere** autenticación previa (es público).
+</Info>
+
+### Body Parameters
+
+<ParamField body="user" type="string" required>
+  Email o nombre de usuario. El sistema busca coincidencia en ambas columnas.
+  
+  **Ejemplos:**
+  - `admin@empresa.com` (email)
+  - `admin` (username)
+  - `juan.perez@gmail.com` (email)
+  - `jperez` (username)
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Contraseña del usuario (mínimo 6 caracteres).
+</ParamField>
+
+## Response
+
+<ResponseField name="success" type="boolean" required>
+  Indica si la autenticación fue exitosa
+</ResponseField>
+
+<ResponseField name="message" type="string" required>
+  Mensaje descriptivo del resultado
+</ResponseField>
+
+<ResponseField name="token" type="string">
+  Token JWT para autenticación en requests subsecuentes. Incluir en header:
+  ```
+  Authorization: Bearer {token}
+  ```
+</ResponseField>
+
+<ResponseField name="user" type="object">
+  Información básica del usuario autenticado
+  
+  <ResponseField name="user.id" type="integer">
+    ID único del usuario
+  </ResponseField>
+  
+  <ResponseField name="user.name" type="string">
+    Nombre de usuario (username)
+  </ResponseField>
+  
+  <ResponseField name="user.email" type="string">
+    Email del usuario
+  </ResponseField>
+  
+  <ResponseField name="user.rol_id" type="integer">
+    ID del rol asignado (1 = Administrador)
+  </ResponseField>
+  
+  <ResponseField name="user.id_empresa" type="integer">
+    ID de la empresa asignada
+  </ResponseField>
+</ResponseField>
+
+<ResponseField name="empresas" type="array">
+  Lista de empresas disponibles para el usuario
+  
+  - **Admin (rol_id = 1)**: Recibe todas las empresas activas
+  - **Usuario normal**: Recibe solo su empresa asignada
+  
+  <ResponseField name="empresas[].id_empresa" type="integer">
+    ID único de la empresa
+  </ResponseField>
+  
+  <ResponseField name="empresas[].comercial" type="string">
+    Nombre comercial de la empresa
+  </ResponseField>
+  
+  <ResponseField name="empresas[].ruc" type="string">
+    RUC de la empresa (11 dígitos)
+  </ResponseField>
+  
+  <ResponseField name="empresas[].razon_social" type="string">
+    Razón social completa
+  </ResponseField>
+  
+  <ResponseField name="empresas[].logo" type="string" nullable>
+    URL del logo de la empresa
+  </ResponseField>
+  
+  <ResponseField name="empresas[].direccion" type="string">
+    Dirección fiscal de la empresa
+  </ResponseField>
+</ResponseField>
+
+<ResponseField name="permissions" type="array">
+  Lista de permisos del usuario en formato `resource.action`
+  
+  - **Admin (rol_id = 1)**: Recibe todos los permisos del sistema
+  - **Usuario normal**: Recibe permisos asignados a su rol
+  
+  **Ejemplos:**
+  - `ventas.view`
+  - `ventas.create`
+  - `productos.edit`
+  - `caja.open`
+</ResponseField>
+
+## Ejemplos
+
+<CodeGroup>
+```bash cURL (Email)
+curl -X POST "https://tu-dominio.com/api/login" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "user": "admin@empresa.com",
+    "password": "password123"
+  }'
+```
+
+```bash cURL (Username)
+curl -X POST "https://tu-dominio.com/api/login" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "user": "admin",
+    "password": "password123"
+  }'
+```
+
+```javascript Fetch API
+const response = await fetch('https://tu-dominio.com/api/login', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    user: 'admin@empresa.com',
+    password: 'password123'
+  })
+});
+
+const data = await response.json();
+
+if (data.success) {
+  // Guardar token en localStorage
+  localStorage.setItem('auth_token', data.token);
+  localStorage.setItem('user', JSON.stringify(data.user));
+  localStorage.setItem('permissions', JSON.stringify(data.permissions));
+  
+  console.log('Login exitoso:', data.user.name);
+} else {
+  console.error('Error:', data.message);
+}
+```
+
+```python Python (requests)
+import requests
+
+url = "https://tu-dominio.com/api/login"
+data = {
+    "user": "admin@empresa.com",
+    "password": "password123"
+}
+
+response = requests.post(url, json=data)
+result = response.json()
+
+if result['success']:
+    token = result['token']
+    print(f"Login exitoso: {result['user']['name']}")
+    print(f"Token: {token}")
+else:
+    print(f"Error: {result['message']}")
+```
+
+```php PHP (Guzzle)
+<?php
+use GuzzleHttp\Client;
+
+$client = new Client();
+
+$response = $client->post('https://tu-dominio.com/api/login', [
+    'json' => [
+        'user' => 'admin@empresa.com',
+        'password' => 'password123'
+    ]
+]);
+
+$data = json_decode($response->getBody(), true);
+
+if ($data['success']) {
+    $_SESSION['auth_token'] = $data['token'];
+    $_SESSION['user'] = $data['user'];
+    echo "Login exitoso: " . $data['user']['name'];
+} else {
+    echo "Error: " . $data['message'];
+}
+```
+</CodeGroup>
+
+## Respuestas
+
+### 200 OK - Login Exitoso (Admin)
+
+```json
+{
+  "success": true,
+  "message": "Login exitoso",
+  "token": "1|abc123def456ghi789jklmnopqrstuvwxyz",
+  "user": {
+    "id": 1,
+    "name": "admin",
+    "email": "admin@empresa.com",
+    "rol_id": 1,
+    "id_empresa": 1
+  },
+  "empresas": [
+    {
+      "id_empresa": 1,
+      "comercial": "Santo Domingo",
+      "ruc": "20612706702",
+      "razon_social": "Santo Domingo S.A.C.",
+      "logo": "https://tu-dominio.com/storage/logos/santo-domingo.png",
+      "direccion": "Av. Principal 123, Lima, Perú"
+    },
+    {
+      "id_empresa": 2,
+      "comercial": "Sucursal Norte",
+      "ruc": "20612706703",
+      "razon_social": "Sucursal Norte S.A.C.",
+      "logo": null,
+      "direccion": "Jr. Comercio 456, Trujillo, Perú"
+    }
+  ],
+  "permissions": [
+    "ventas.view",
+    "ventas.create",
+    "ventas.edit",
+    "ventas.delete",
+    "productos.view",
+    "productos.create",
+    "productos.edit",
+    "productos.delete",
+    "clientes.view",
+    "clientes.create",
+    "clientes.edit",
+    "clientes.delete",
+    "caja.view",
+    "caja.open",
+    "caja.close",
+    "caja.autorizar"
+    // ... todos los permisos del sistema (Admin tiene todos)
+  ]
+}
+```
+
+### 200 OK - Login Exitoso (Usuario Normal)
+
+```json
+{
+  "success": true,
+  "message": "Login exitoso",
+  "token": "2|xyz789abc456def123ghijklmnopqrstuv",
+  "user": {
+    "id": 5,
+    "name": "vendedor1",
+    "email": "vendedor@empresa.com",
+    "rol_id": 2,
+    "id_empresa": 1
+  },
+  "empresas": [
+    {
+      "id_empresa": 1,
+      "comercial": "Santo Domingo",
+      "ruc": "20612706702",
+      "razon_social": "Santo Domingo S.A.C.",
+      "logo": "https://tu-dominio.com/storage/logos/santo-domingo.png",
+      "direccion": "Av. Principal 123, Lima, Perú"
+    }
+  ],
+  "permissions": [
+    "ventas.view",
+    "ventas.create",
+    "clientes.view",
+    "productos.view"
+  ]
+}
+```
+
+### 401 Unauthorized - Usuario No Encontrado
+
+```json
+{
+  "success": false,
+  "message": "Usuario no encontrado"
+}
+```
+
+### 401 Unauthorized - Contraseña Incorrecta
+
+```json
+{
+  "success": false,
+  "message": "Contraseña incorrecta"
+}
+```
+
+### 422 Unprocessable Entity - Validación Fallida
+
+```json
+{
+  "success": false,
+  "message": "Error de validación",
+  "errors": {
+    "user": [
+      "El campo usuario es requerido"
+    ],
+    "password": [
+      "El campo contraseña es requerido"
+    ]
+  }
+}
+```
+
+## Flujo de Autenticación
+
+<Steps>
+  <Step title="Cliente envía credenciales">
+    POST a `/api/login` con `user` y `password`
+  </Step>
+  
+  <Step title="Validación de entrada">
+    ```php
+    $request->validate([
+        'user' => 'required|string',
+        'password' => 'required|string',
+    ]);
+    ```
+  </Step>
+  
+  <Step title="Búsqueda flexible de usuario">
+    ```php
+    $user = User::where('email', $request->user)
+        ->orWhere('name', $request->user)
+        ->first();
+    ```
+  </Step>
+  
+  <Step title="Verificación de contraseña">
+    ```php
+    if (!Hash::check($request->password, $user->password)) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Contraseña incorrecta'
+        ], 401);
+    }
+    ```
+  </Step>
+  
+  <Step title="Inicio de sesión dual">
+    ```php
+    // Sesión PHP para rutas web
+    Auth::login($user);
+    
+    // Token Sanctum para API
+    $token = $user->createToken('auth_token', ['*'], now()->addHours(8))
+                  ->plainTextToken;
+    ```
+  </Step>
+  
+  <Step title="Carga de empresas">
+    - Admin: `Empresa::where('estado', '1')->get()`
+    - Usuario: Solo su empresa asignada
+  </Step>
+  
+  <Step title="Carga de permisos">
+    - Admin: `Permission::pluck('name')->toArray()`
+    - Usuario: `$user->rol->permissions->pluck('name')->toArray()`
+  </Step>
+  
+  <Step title="Respuesta al cliente">
+    Retorna JSON con token, usuario, empresas y permisos
+  </Step>
+</Steps>
+
+## Seguridad
+
+### Hash de Contraseñas
+
+Las contraseñas se almacenan con **bcrypt** (cost factor 10):
+
+```php
+$user->password = Hash::make($password);
+```
+
+### Expiración de Tokens
+
+Los tokens expiran después de **8 horas**:
+
+```php app/Http/Controllers/Api/AuthController.php:49
+$token = $user->createToken('auth_token', ['*'], now()->addHours(8))
+              ->plainTextToken;
+```
+
+<Warning>
+Después de 8 horas, el cliente debe:
+1. Usar el endpoint `/api/refresh` para renovar el token, O
+2. Solicitar un nuevo login
+</Warning>
+
+### Protección contra Fuerza Bruta
+
+<Note>
+**Recomendación:** Implementa rate limiting en el servidor web:
+
+```nginx
+limit_req_zone $binary_remote_addr zone=login:10m rate=5r/m;
+
+location /api/login {
+    limit_req zone=login burst=10;
+}
+```
+
+Esto permite máximo 5 intentos por minuto por IP.
+</Note>
+
+## Uso del Token
+
+Después de obtener el token, inclúyelo en todas las peticiones:
+
+### Header Authorization
+
+```http
+GET /api/ventas
+Authorization: Bearer 1|abc123def456ghi789jklmnopqrstuvwxyz
+```
+
+### Query Parameter (solo PDFs)
+
+Para descargas de PDF que abren en nueva ventana:
+
+```
+https://tu-dominio.com/reporteNV/123?token=1|abc123def456ghi789jklmnopqrstuvwxyz
+```
+
+<Info>
+El middleware `TokenFromQuery` extrae el token del query param y lo coloca en el header automáticamente.
+</Info>
+
+## Códigos de Estado
+
+| Código | Descripción | Causa |
+|--------|-------------|-------|
+| 200 | OK | Login exitoso |
+| 401 | Unauthorized | Usuario no encontrado o contraseña incorrecta |
+| 422 | Unprocessable Entity | Validación fallida (campos faltantes) |
+| 500 | Internal Server Error | Error de base de datos o servidor |
+
+## Implementación en Frontend
+
+### React + Zustand
+
+```javascript stores/authStore.js
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+
+const useAuthStore = create(
+  persist(
+    (set) => ({
+      user: null,
+      token: null,
+      permissions: [],
+      empresas: [],
+      
+      login: async (user, password) => {
+        const response = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user, password })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+          set({
+            user: data.user,
+            token: data.token,
+            permissions: data.permissions,
+            empresas: data.empresas
+          });
+          return true;
+        }
+        
+        throw new Error(data.message);
+      },
+      
+      logout: () => set({ user: null, token: null, permissions: [], empresas: [] }),
+      
+      hasPermission: (permission) => {
+        const { permissions } = useAuthStore.getState();
+        return permissions.includes(permission);
+      }
+    }),
+    {
+      name: 'auth-storage',
+      getStorage: () => localStorage
+    }
+  )
+);
+
+export default useAuthStore;
+```
+
+### Vue 3 + Pinia
+
+```javascript stores/auth.js
+import { defineStore } from 'pinia';
+
+export const useAuthStore = defineStore('auth', {
+  state: () => ({
+    user: null,
+    token: null,
+    permissions: [],
+    empresas: []
+  }),
+  
+  actions: {
+    async login(user, password) {
+      const response = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user, password })
+      });
+      
+      const data = await response.json();
+      
+      if (data.success) {
+        this.user = data.user;
+        this.token = data.token;
+        this.permissions = data.permissions;
+        this.empresas = data.empresas;
+        
+        localStorage.setItem('auth_token', data.token);
+        return true;
+      }
+      
+      throw new Error(data.message);
+    },
+    
+    logout() {
+      this.user = null;
+      this.token = null;
+      this.permissions = [];
+      this.empresas = [];
+      localStorage.removeItem('auth_token');
+    },
+    
+    hasPermission(permission) {
+      return this.permissions.includes(permission);
+    }
+  },
+  
+  persist: true
+});
+```
+
+## Testing
+
+### PHPUnit
+
+```php tests/Feature/AuthTest.php
+class AuthTest extends TestCase
+{
+    public function test_login_with_valid_credentials()
+    {
+        $user = User::factory()->create([
+            'email' => 'test@example.com',
+            'password' => Hash::make('password123')
+        ]);
+
+        $response = $this->postJson('/api/login', [
+            'user' => 'test@example.com',
+            'password' => 'password123'
+        ]);
+
+        $response->assertStatus(200)
+                 ->assertJson([
+                     'success' => true,
+                     'message' => 'Login exitoso'
+                 ])
+                 ->assertJsonStructure([
+                     'token',
+                     'user' => ['id', 'name', 'email', 'rol_id', 'id_empresa'],
+                     'empresas',
+                     'permissions'
+                 ]);
+    }
+    
+    public function test_login_with_invalid_password()
+    {
+        $user = User::factory()->create([
+            'email' => 'test@example.com',
+            'password' => Hash::make('password123')
+        ]);
+
+        $response = $this->postJson('/api/login', [
+            'user' => 'test@example.com',
+            'password' => 'wrongpassword'
+        ]);
+
+        $response->assertStatus(401)
+                 ->assertJson([
+                     'success' => false,
+                     'message' => 'Contraseña incorrecta'
+                 ]);
+    }
+}
+```

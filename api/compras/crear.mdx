@@ -1,0 +1,277 @@
+---
+title: 'Crear Compra'
+api: 'POST /api/compras'
+---
+
+Registra una nueva compra de proveedor. Crea automáticamente:
+- Entrada de stock para todos los productos
+- Movimientos de stock con trazabilidad
+- Cuentas por pagar si es a crédito
+- Actualización del costo de productos
+
+## Autenticación
+
+Requiere token Bearer y permiso `compras.create`.
+
+## Headers
+
+<ParamField header="Authorization" type="string" required>
+  Token de autenticación Bearer
+</ParamField>
+
+<ParamField header="Content-Type" type="string" required>
+  `application/json`
+</ParamField>
+
+## Body Parameters
+
+### Información del Comprobante
+
+<ParamField body="id_proveedor" type="integer" required>
+  ID del proveedor (debe existir en tabla `proveedores`)
+</ParamField>
+
+<ParamField body="tipo_doc" type="integer" required>
+  Tipo de documento del proveedor (debe existir en `documentos_sunat`)
+  - `1`: Factura
+  - `3`: Boleta
+  - Otros códigos SUNAT
+</ParamField>
+
+<ParamField body="serie" type="string" required>
+  Serie del comprobante del proveedor (1-4 caracteres alfanuméricos en MAYÚSCULAS)
+  - Ejemplo: `F001`, `B002`, `E123`
+</ParamField>
+
+<ParamField body="numero" type="string" required>
+  Número del comprobante del proveedor (solo dígitos, máximo 8)
+</ParamField>
+
+<ParamField body="fecha_emision" type="string" required>
+  Fecha de emisión del comprobante (formato: YYYY-MM-DD)
+</ParamField>
+
+<ParamField body="fecha_vencimiento" type="string">
+  Fecha de vencimiento de pago (requerido si `id_tipo_pago = 2`)
+</ParamField>
+
+### Pago
+
+<ParamField body="id_tipo_pago" type="integer" required>
+  Forma de pago:
+  - `1`: Contado
+  - `2`: Crédito (requiere cuotas)
+</ParamField>
+
+<ParamField body="moneda" type="string" required>
+  Moneda: `PEN` (Soles) o `USD` (Dólares)
+</ParamField>
+
+### Información Adicional
+
+<ParamField body="direccion" type="string">
+  Dirección de entrega (opcional)
+</ParamField>
+
+<ParamField body="observaciones" type="string">
+  Notas u observaciones adicionales
+</ParamField>
+
+### Productos
+
+<ParamField body="productos" type="array" required>
+  Lista de productos comprados (mínimo 1)
+  
+  <Expandable title="Estructura de producto">
+    <ParamField body="id_producto" type="integer" required>
+      ID del producto en la base de datos (debe existir en `productos`)
+    </ParamField>
+    
+    <ParamField body="cantidad" type="decimal" required>
+      Cantidad comprada (mínimo 0.01)
+    </ParamField>
+    
+    <ParamField body="costo" type="decimal" required>
+      Costo unitario del producto (mínimo 0)
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Distribución Multi-Empresa
+
+<ParamField body="empresas_ids" type="array">
+  IDs de empresas adicionales asociadas a esta compra (opcional)
+  - Los IDs deben existir en la tabla `empresas`
+  - Permite distribuir compras entre múltiples empresas
+</ParamField>
+
+### Cuotas (Solo si es a Crédito)
+
+<ParamField body="cuotas" type="array">
+  Plan de pagos (requerido si `id_tipo_pago = 2`)
+  
+  <Expandable title="Estructura de cuota">
+    <ParamField body="monto" type="decimal" required>
+      Monto de la cuota
+    </ParamField>
+    
+    <ParamField body="fecha" type="string" required>
+      Fecha de vencimiento de la cuota (formato: YYYY-MM-DD)
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Validaciones
+
+- **Formato de serie**: Solo letras mayúsculas y números (1-4 caracteres)
+- **Formato de número**: Solo dígitos (1-8 caracteres)
+- **Unicidad**: No puede existir otra compra del mismo proveedor con el mismo `tipo_doc`, `serie` y `numero`
+
+## Proceso Automático
+
+Al crear la compra, el sistema:
+
+1. **Calcula totales**:
+   - Subtotal = Suma de (cantidad × costo) de todos los productos
+   - IGV = 0 (las compras normalmente no llevan IGV)
+   - Total = Subtotal + IGV
+
+2. **Crea la compra** con estado `1` (Activo)
+
+3. **Para cada producto**:
+   - Guarda el detalle en `productos_compra`
+   - Actualiza el stock: `stock_nuevo = stock_anterior + cantidad`
+   - Actualiza el costo del producto en la tabla `productos`
+   - Registra movimiento de stock:
+     - `tipo_movimiento`: `entrada`
+     - `tipo_documento`: `compra`
+     - `motivo`: "Compra a proveedor"
+     - Incluye `stock_anterior` y `stock_nuevo` para auditoría
+
+4. **Si es a crédito**: Crea las cuotas en `dias_compras` con estado `1` (Pendiente)
+
+5. **Asocia empresas**: Si se proporcionan `empresas_ids`, vincula la compra con esas empresas
+
+## Respuesta Exitosa
+
+<ResponseField name="success" type="boolean">
+  `true` si la compra se registró exitosamente
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  "Compra registrada exitosamente"
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Información de la compra creada
+  
+  <Expandable title="Campos">
+    <ResponseField name="id_compra" type="integer">
+      ID de la compra creada
+    </ResponseField>
+    
+    <ResponseField name="documento" type="string">
+      Documento formateado: `{serie}-{numero}` (ej: `F001-00000123`)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Solicitud
+
+```json
+{
+  "id_proveedor": 12,
+  "tipo_doc": 1,
+  "serie": "F001",
+  "numero": "00000125",
+  "fecha_emision": "2026-03-06",
+  "fecha_vencimiento": "2026-04-06",
+  "id_tipo_pago": 2,
+  "moneda": "PEN",
+  "direccion": "Almacén Principal - Jr. Los Olivos 234",
+  "observaciones": "Incluye transporte",
+  "productos": [
+    {
+      "id_producto": 45,
+      "cantidad": 50,
+      "costo": 25.50
+    },
+    {
+      "id_producto": 78,
+      "cantidad": 100,
+      "costo": 12.80
+    }
+  ],
+  "empresas_ids": [1, 3],
+  "cuotas": [
+    {
+      "monto": 1000.00,
+      "fecha": "2026-03-21"
+    },
+    {
+      "monto": 1555.00,
+      "fecha": "2026-04-06"
+    }
+  ]
+}
+```
+
+## Ejemplo de Respuesta
+
+```json
+{
+  "success": true,
+  "message": "Compra registrada exitosamente",
+  "data": {
+    "id_compra": 88,
+    "documento": "F001-00000125"
+  }
+}
+```
+
+## Movimientos de Stock Generados
+
+Para cada producto, se crea un registro en `movimientos_stock`:
+
+```json
+{
+  "id_producto": 45,
+  "tipo_movimiento": "entrada",
+  "cantidad": 50,
+  "stock_anterior": 120,
+  "stock_nuevo": 170,
+  "tipo_documento": "compra",
+  "id_documento": 88,
+  "documento_referencia": "F001-00000125",
+  "motivo": "Compra a proveedor",
+  "id_almacen": 1,
+  "id_empresa": 1,
+  "id_usuario": 3,
+  "fecha_movimiento": "2026-03-06 10:45:23"
+}
+```
+
+## Códigos de Error
+
+<ResponseField name="400" type="error">
+  Errores de validación específicos:
+  - Serie inválida (formato incorrecto)
+  - Número inválido (no numérico)
+  - Documento duplicado (ya existe para ese proveedor)
+</ResponseField>
+
+<ResponseField name="422" type="error">
+  Errores de validación de campos requeridos o tipos de datos
+</ResponseField>
+
+<ResponseField name="500" type="error">
+  Error interno al guardar la compra. Se hace rollback de la transacción.
+</ResponseField>
+
+## Notas de Implementación
+
+- La operación es transaccional: si falla algún paso, se revierte todo (`DB::rollBack`)
+- El stock se actualiza inmediatamente en la tabla `productos`
+- El costo del producto se actualiza con el costo de la última compra
+- El campo `sucursal` se establece por defecto en `1`
+- Para anular una compra (revertir stock), usa: `POST /api/compras/{id}/anular`

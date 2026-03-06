@@ -1,0 +1,512 @@
+---
+title: 'POST /api/logout'
+description: 'Cerrar sesión y revocar token de acceso'
+api: 'POST /api/logout'
+---
+
+## Descripción
+
+Cierra la sesión del usuario autenticado, revocando su token Sanctum y eliminando la sesión PHP. El token usado en la solicitud queda inválido inmediatamente.
+
+## Características
+
+- **Revocación de token**: El token Sanctum se elimina de la base de datos
+- **Limpieza de sesión PHP**: Invalida la sesión web (para exportaciones)
+- **Regeneración de CSRF**: Genera nuevo token CSRF para prevenir ataques
+- **Instantáneo**: El token deja de funcionar inmediatamente
+
+## Request
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token obtenido en el login
+  
+  ```
+  Authorization: Bearer 1|abc123def456ghi789jklmnopqrstuvwxyz
+  ```
+</ParamField>
+
+<Warning>
+Si el token ya fue revocado o es inválido, recibirás un error 401 antes de llegar al endpoint.
+</Warning>
+
+### Body
+
+Este endpoint no requiere body (vacío).
+
+## Response
+
+<ResponseField name="success" type="boolean" required>
+  Siempre `true` si se ejecutó correctamente
+</ResponseField>
+
+<ResponseField name="message" type="string" required>
+  Mensaje de confirmación: `"Sesión cerrada correctamente"`
+</ResponseField>
+
+## Ejemplos
+
+<CodeGroup>
+```bash cURL
+curl -X POST "https://tu-dominio.com/api/logout" \
+  -H "Authorization: Bearer 1|abc123def456ghi789jklmnopqrstuvwxyz"
+```
+
+```javascript Fetch API
+const token = localStorage.getItem('auth_token');
+
+const response = await fetch('https://tu-dominio.com/api/logout', {
+  method: 'POST',
+  headers: {
+    'Authorization': `Bearer ${token}`
+  }
+});
+
+const data = await response.json();
+
+if (data.success) {
+  // Limpiar localStorage
+  localStorage.removeItem('auth_token');
+  localStorage.removeItem('user');
+  localStorage.removeItem('permissions');
+  
+  // Redirigir al login
+  window.location.href = '/login';
+}
+```
+
+```javascript Axios
+import axios from 'axios';
+
+const logout = async () => {
+  try {
+    const token = localStorage.getItem('auth_token');
+    
+    const response = await axios.post('/api/logout', {}, {
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    });
+    
+    if (response.data.success) {
+      localStorage.clear();
+      window.location.href = '/login';
+    }
+  } catch (error) {
+    console.error('Error al cerrar sesión:', error);
+  }
+};
+```
+
+```python Python (requests)
+import requests
+
+token = "1|abc123def456ghi789jklmnopqrstuvwxyz"
+
+response = requests.post(
+    "https://tu-dominio.com/api/logout",
+    headers={
+        "Authorization": f"Bearer {token}"
+    }
+)
+
+data = response.json()
+
+if data['success']:
+    print("Sesión cerrada correctamente")
+    # Eliminar token del almacenamiento
+else:
+    print(f"Error: {data['message']}")
+```
+
+```php PHP (Guzzle)
+<?php
+use GuzzleHttp\Client;
+
+$client = new Client();
+$token = $_SESSION['auth_token'];
+
+$response = $client->post('https://tu-dominio.com/api/logout', [
+    'headers' => [
+        'Authorization' => 'Bearer ' . $token
+    ]
+]);
+
+$data = json_decode($response->getBody(), true);
+
+if ($data['success']) {
+    // Limpiar sesión
+    session_destroy();
+    unset($_SESSION['auth_token']);
+    
+    header('Location: /login');
+    exit;
+}
+```
+</CodeGroup>
+
+## Respuestas
+
+### 200 OK - Logout Exitoso
+
+```json
+{
+  "success": true,
+  "message": "Sesión cerrada correctamente"
+}
+```
+
+### 401 Unauthorized - Token Inválido
+
+```json
+{
+  "message": "Unauthenticated."
+}
+```
+
+<Info>
+Este error es lanzado por el middleware `auth:sanctum` si el token no existe o ya fue revocado.
+</Info>
+
+## Implementación Interna
+
+### Código del Controlador
+
+```php app/Http/Controllers/Api/AuthController.php:97
+public function logout(Request $request)
+{
+    // Revocar el token oficial de Sanctum
+    $request->user()->currentAccessToken()->delete();
+
+    // Cerrar sesión de Laravel (PHP Session)
+    \Illuminate\Support\Facades\Auth::logout();
+    $request->session()->invalidate();
+    $request->session()->regenerateToken();
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Sesión cerrada correctamente'
+    ]);
+}
+```
+
+### Pasos de Ejecución
+
+<Steps>
+  <Step title="Revocación del token Sanctum">
+    ```php
+    $request->user()->currentAccessToken()->delete();
+    ```
+    
+    Elimina el token de la tabla `personal_access_tokens`. El token se vuelve inválido inmediatamente.
+  </Step>
+  
+  <Step title="Cierre de sesión PHP">
+    ```php
+    Auth::logout();
+    ```
+    
+    Desautentica al usuario de la sesión web de Laravel.
+  </Step>
+  
+  <Step title="Invalidación de sesión">
+    ```php
+    $request->session()->invalidate();
+    ```
+    
+    Elimina todos los datos de la sesión PHP actual.
+  </Step>
+  
+  <Step title="Regeneración de token CSRF">
+    ```php
+    $request->session()->regenerateToken();
+    ```
+    
+    Genera un nuevo token CSRF para prevenir ataques de sesión.
+  </Step>
+  
+  <Step title="Respuesta exitosa">
+    Retorna JSON confirmando el cierre de sesión.
+  </Step>
+</Steps>
+
+## Limpieza en Frontend
+
+Después de un logout exitoso, el frontend debe:
+
+<CardGroup cols={2}>
+  <Card title="Eliminar token" icon="trash">
+    ```javascript
+    localStorage.removeItem('auth_token');
+    // o
+    sessionStorage.removeItem('auth_token');
+    ```
+  </Card>
+  
+  <Card title="Limpiar datos de usuario" icon="user-xmark">
+    ```javascript
+    localStorage.removeItem('user');
+    localStorage.removeItem('permissions');
+    localStorage.removeItem('empresas');
+    ```
+  </Card>
+  
+  <Card title="Resetear estado global" icon="rotate-left">
+    ```javascript
+    // Zustand
+    authStore.getState().reset();
+    
+    // Redux
+    dispatch(logout());
+    
+    // Pinia
+    authStore.$reset();
+    ```
+  </Card>
+  
+  <Card title="Redirigir a login" icon="right-to-bracket">
+    ```javascript
+    window.location.href = '/login';
+    // o
+    router.push('/login');
+    ```
+  </Card>
+</CardGroup>
+
+## Casos de Uso
+
+### Logout Voluntario
+
+Usuario hace clic en "Cerrar Sesión":
+
+```javascript
+const handleLogout = async () => {
+  try {
+    const response = await fetch('/api/logout', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+      }
+    });
+    
+    if (response.ok) {
+      // Limpiar y redirigir
+      localStorage.clear();
+      window.location.href = '/login';
+    }
+  } catch (error) {
+    console.error('Error al cerrar sesión:', error);
+  }
+};
+```
+
+### Logout por Token Expirado
+
+Cuando una petición retorna 401, cerrar sesión automáticamente:
+
+```javascript services/api.js
+import axios from 'axios';
+
+const api = axios.create({
+  baseURL: '/api',
+});
+
+// Interceptor de respuesta
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      // Token expirado o inválido
+      localStorage.clear();
+      window.location.href = '/login';
+    }
+    return Promise.reject(error);
+  }
+);
+
+export default api;
+```
+
+### Logout al Cambiar de Rol
+
+Cuando un admin cambia los permisos de un rol activo:
+
+```javascript
+const updateRolePermissions = async (rolId, permissions) => {
+  await api.put(`/permissions/role/${rolId}`, { permissions });
+  
+  // Si el usuario actual tiene ese rol, hacer logout
+  if (currentUser.rol_id === rolId) {
+    await handleLogout();
+    alert('Tus permisos han cambiado. Por favor, inicia sesión nuevamente.');
+  }
+};
+```
+
+## Seguridad
+
+### Prevención de Reutilización
+
+Una vez revocado, el token **no puede** ser reutilizado:
+
+```bash
+# Primer uso (exitoso)
+curl -X POST "/api/logout" -H "Authorization: Bearer {token}"
+# Respuesta: 200 OK
+
+# Segundo uso (fallido)
+curl -X POST "/api/logout" -H "Authorization: Bearer {token}"
+# Respuesta: 401 Unauthorized
+```
+
+### Revocación en Base de Datos
+
+El token se elimina físicamente de `personal_access_tokens`:
+
+```sql
+DELETE FROM personal_access_tokens 
+WHERE id = (SELECT tokenable_id FROM ... WHERE token = 'hash_del_token');
+```
+
+### Cierre de Todas las Sesiones
+
+Para cerrar sesión en **todos los dispositivos**:
+
+```php
+// Revocar TODOS los tokens del usuario
+$user->tokens()->delete();
+```
+
+<Info>
+Esto es útil cuando:
+- El usuario cambia su contraseña
+- Se detecta actividad sospechosa
+- El usuario lo solicita explícitamente
+</Info>
+
+## Diferencias con Refresh
+
+| Aspecto | Logout | Refresh |
+|---------|--------|----------|
+| **Propósito** | Terminar sesión | Renovar token |
+| **Token actual** | Se elimina | Se elimina |
+| **Token nuevo** | No se genera | Se genera |
+| **Sesión PHP** | Se invalida | Se mantiene |
+| **Redirección** | A login | Ninguna |
+| **Uso** | Cerrar sesión voluntario | Mantener sesión activa |
+
+## Códigos de Estado
+
+| Código | Descripción | Causa |
+|--------|-------------|-------|
+| 200 | OK | Logout exitoso |
+| 401 | Unauthorized | Token inválido o ya revocado |
+| 500 | Internal Server Error | Error de base de datos |
+
+## Mejores Prácticas
+
+<CardGroup cols={2}>
+  <Card title="Confirmación de Usuario" icon="circle-question">
+    Muestra un modal de confirmación antes de cerrar sesión:
+    
+    ```javascript
+    const confirmLogout = () => {
+      if (confirm('¿Estás seguro que deseas cerrar sesión?')) {
+        handleLogout();
+      }
+    };
+    ```
+  </Card>
+  
+  <Card title="Guardado Automático" icon="floppy-disk">
+    Guarda cambios pendientes antes de cerrar sesión:
+    
+    ```javascript
+    const safeLogout = async () => {
+      if (hasUnsavedChanges()) {
+        await saveChanges();
+      }
+      await handleLogout();
+    };
+    ```
+  </Card>
+  
+  <Card title="Limpieza Completa" icon="broom">
+    Elimina TODOS los datos sensibles del navegador:
+    
+    ```javascript
+    localStorage.clear();
+    sessionStorage.clear();
+    // Limpiar cookies si es necesario
+    ```
+  </Card>
+  
+  <Card title="Logging de Auditoría" icon="file-lines">
+    Registra el evento de logout en logs del servidor:
+    
+    ```php
+    Log::info('Usuario cerró sesión', [
+        'user_id' => $user->id,
+        'ip' => $request->ip(),
+        'user_agent' => $request->userAgent()
+    ]);
+    ```
+  </Card>
+</CardGroup>
+
+## Testing
+
+### PHPUnit
+
+```php tests/Feature/LogoutTest.php
+class LogoutTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_user_can_logout()
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('test_token')->plainTextToken;
+
+        $response = $this->withHeaders([
+            'Authorization' => 'Bearer ' . $token
+        ])->postJson('/api/logout');
+
+        $response->assertStatus(200)
+                 ->assertJson([
+                     'success' => true,
+                     'message' => 'Sesión cerrada correctamente'
+                 ]);
+
+        // Verificar que el token fue eliminado
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'tokenable_id' => $user->id,
+            'tokenable_type' => User::class
+        ]);
+    }
+
+    public function test_cannot_logout_without_token()
+    {
+        $response = $this->postJson('/api/logout');
+
+        $response->assertStatus(401);
+    }
+
+    public function test_cannot_reuse_revoked_token()
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('test_token')->plainTextToken;
+
+        // Primer logout (exitoso)
+        $this->withHeaders(['Authorization' => 'Bearer ' . $token])
+             ->postJson('/api/logout')
+             ->assertStatus(200);
+
+        // Intentar usar el token nuevamente (fallido)
+        $this->withHeaders(['Authorization' => 'Bearer ' . $token])
+             ->postJson('/api/logout')
+             ->assertStatus(401);
+    }
+}
+```

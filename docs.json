@@ -1,122 +1,238 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "Santo Domingo Facturación Electrónica",
+  "theme": "maple",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#ef370f",
+    "light": "#f79d72",
+    "dark": "#040404"
   },
-  "favicon": "/favicon.svg",
+  "favicon": "https://media.brand.dev/ef7cdb24-cf48-44b6-9439-4288899142b4.png",
+  "logo": {
+    "light": "https://media.brand.dev/69d705f4-5e9b-4d51-bd5f-4788b2d5c4d2.svg",
+    "dark": "https://media.brand.dev/69d705f4-5e9b-4d51-bd5f-4788b2d5c4d2.svg"
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/Magus-Technologies/facturacion_santoDomingo"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/Magus-Technologies/facturacion_santoDomingo"
+    }
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentación",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Introducción",
             "pages": [
-              "index",
-              "quickstart",
-              "development"
+              "introduccion",
+              "inicio-rapido",
+              "arquitectura"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Instalación",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "instalacion/requisitos",
+              "instalacion/configuracion",
+              "instalacion/base-datos",
+              "instalacion/certificados-sunat"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Módulos",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "modulos/facturacion",
+              "modulos/notas-credito-debito",
+              "modulos/guias-remision",
+              "modulos/cotizaciones",
+              "modulos/compras",
+              "modulos/inventario",
+              "modulos/clientes-proveedores"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Finanzas",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
+              "finanzas/cuentas-por-cobrar",
+              "finanzas/cuentas-por-pagar",
+              "finanzas/caja",
+              "finanzas/bancos",
+              "finanzas/metodos-pago",
+              "finanzas/utilidades"
+            ]
+          },
+          {
+            "group": "Integración SUNAT",
+            "pages": [
+              "sunat/autenticacion",
+              "sunat/tipos-documentos",
+              "sunat/facturacion-electronica",
+              "sunat/guias-electronicas",
+              "sunat/resumen-diario",
+              "sunat/comunicacion-baja",
+              "sunat/consulta-cdr"
+            ]
+          },
+          {
+            "group": "Gestión de Usuarios",
+            "pages": [
+              "usuarios/roles-permisos",
+              "usuarios/autenticacion",
+              "usuarios/permisos-caja"
             ]
           }
         ]
       },
       {
-        "tab": "API reference",
+        "tab": "Referencia API",
         "groups": [
           {
-            "group": "API documentation",
+            "group": "Autenticación",
             "pages": [
-              "api-reference/introduction"
+              "api/autenticacion/login",
+              "api/autenticacion/logout",
+              "api/autenticacion/refresh"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "Ventas y Facturación",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "api/ventas/listar",
+              "api/ventas/crear",
+              "api/ventas/actualizar",
+              "api/ventas/anular",
+              "api/ventas/enviar-sunat"
+            ]
+          },
+          {
+            "group": "Notas de Crédito/Débito",
+            "pages": [
+              "api/notas/nota-credito",
+              "api/notas/nota-debito"
+            ]
+          },
+          {
+            "group": "Guías de Remisión",
+            "pages": [
+              "api/guias/remitente",
+              "api/guias/transportista"
+            ]
+          },
+          {
+            "group": "Cotizaciones",
+            "pages": [
+              "api/cotizaciones/listar",
+              "api/cotizaciones/crear",
+              "api/cotizaciones/convertir-venta"
+            ]
+          },
+          {
+            "group": "Compras",
+            "pages": [
+              "api/compras/listar",
+              "api/compras/crear",
+              "api/compras/actualizar"
+            ]
+          },
+          {
+            "group": "Productos e Inventario",
+            "pages": [
+              "api/productos/listar",
+              "api/productos/crear",
+              "api/productos/actualizar",
+              "api/productos/importar-excel",
+              "api/productos/movimientos-stock"
+            ]
+          },
+          {
+            "group": "Clientes y Proveedores",
+            "pages": [
+              "api/clientes/listar",
+              "api/clientes/crear",
+              "api/clientes/buscar-documento",
+              "api/proveedores/listar",
+              "api/proveedores/crear"
+            ]
+          },
+          {
+            "group": "Finanzas",
+            "pages": [
+              "api/finanzas/caja",
+              "api/finanzas/bancos",
+              "api/finanzas/cuentas-cobrar",
+              "api/finanzas/cuentas-pagar",
+              "api/finanzas/metodos-pago"
+            ]
+          },
+          {
+            "group": "Dashboard",
+            "pages": [
+              "api/dashboard/estadisticas",
+              "api/dashboard/reportes"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Guías",
+        "groups": [
+          {
+            "group": "Primeros Pasos",
+            "pages": [
+              "guias/primera-venta",
+              "guias/configurar-empresa",
+              "guias/configurar-series"
+            ]
+          },
+          {
+            "group": "Flujos de Trabajo",
+            "pages": [
+              "guias/flujo-venta-completo",
+              "guias/flujo-compra",
+              "guias/flujo-cotizacion",
+              "guias/emitir-nota-credito",
+              "guias/anular-documento"
+            ]
+          },
+          {
+            "group": "Gestión Financiera",
+            "pages": [
+              "guias/apertura-caja",
+              "guias/cierre-caja",
+              "guias/registro-cobros",
+              "guias/registro-pagos",
+              "guias/conciliacion-bancaria"
+            ]
+          },
+          {
+            "group": "Integración SUNAT",
+            "pages": [
+              "guias/configurar-certificados",
+              "guias/enviar-sunat",
+              "guias/resumen-boletas",
+              "guias/consultar-cdr",
+              "guias/solucionar-errores-sunat"
+            ]
+          },
+          {
+            "group": "Reportes",
+            "pages": [
+              "guias/reportes-ventas",
+              "guias/reportes-compras",
+              "guias/reportes-inventario",
+              "guias/reportes-financieros",
+              "guias/exportar-excel-txt"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

@@ -1,0 +1,220 @@
+---
+title: 'Crear Cliente'
+api: 'POST /api/clientes'
+description: 'Crea un nuevo cliente con soporte para imagen de perfil'
+---
+
+## Autenticación
+
+Este endpoint requiere autenticación mediante token Bearer y el permiso `clientes.create`.
+
+## Parámetros del Body
+
+<ParamField body="documento" type="string" required>
+  Número de documento (RUC/DNI). Debe ser único por empresa. Máximo 15 caracteres.
+</ParamField>
+
+<ParamField body="tipo_doc" type="string" optional>
+  Tipo de documento: '1' (DNI), '6' (RUC), '4' (otros). Si no se proporciona, se detecta automáticamente según la longitud del documento.
+</ParamField>
+
+<ParamField body="datos" type="string" required>
+  Nombre o razón social del cliente. Máximo 245 caracteres.
+</ParamField>
+
+<ParamField body="direccion" type="string" optional>
+  Dirección principal. Máximo 245 caracteres.
+</ParamField>
+
+<ParamField body="direccion2" type="string" optional>
+  Dirección secundaria o referencia. Máximo 220 caracteres.
+</ParamField>
+
+<ParamField body="telefono" type="string" optional>
+  Número de teléfono principal. Máximo 200 caracteres.
+</ParamField>
+
+<ParamField body="telefono2" type="string" optional>
+  Número de teléfono secundario. Máximo 200 caracteres.
+</ParamField>
+
+<ParamField body="email" type="string" optional>
+  Correo electrónico válido. Máximo 200 caracteres.
+</ParamField>
+
+<ParamField body="foto" type="file" optional>
+  Imagen del cliente. Formatos aceptados: jpeg, png, jpg, gif. Tamaño máximo: 2MB.
+</ParamField>
+
+<ParamField body="id_empresa" type="integer" required>
+  ID de la empresa a la que pertenece el cliente. Debe existir en la tabla empresas.
+</ParamField>
+
+<ParamField body="ubigeo" type="string" optional>
+  Código de ubigeo de 6 dígitos.
+</ParamField>
+
+<ParamField body="departamento" type="string" optional>
+  Nombre del departamento. Máximo 100 caracteres.
+</ParamField>
+
+<ParamField body="provincia" type="string" optional>
+  Nombre de la provincia. Máximo 100 caracteres.
+</ParamField>
+
+<ParamField body="distrito" type="string" optional>
+  Nombre del distrito. Máximo 100 caracteres.
+</ParamField>
+
+## Formato de Solicitud
+
+Para subir una foto, utilice `multipart/form-data`:
+
+```bash
+curl -X POST \
+  https://tudominio.com/api/clientes \
+  -H 'Authorization: Bearer TU_TOKEN' \
+  -F 'documento=20612706702' \
+  -F 'datos=CORPORACION XYZ S.A.C.' \
+  -F 'direccion=Av. Los Pinos 123' \
+  -F 'telefono=01-4567890' \
+  -F 'email=contacto@corporacionxyz.com' \
+  -F 'foto=@/ruta/a/imagen.jpg' \
+  -F 'id_empresa=1' \
+  -F 'ubigeo=150101' \
+  -F 'departamento=Lima' \
+  -F 'provincia=Lima' \
+  -F 'distrito=Lima'
+```
+
+## Respuesta
+
+<ResponseField name="success" type="boolean">
+  Indica si la operación fue exitosa
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Mensaje de confirmación: "Cliente creado exitosamente"
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Datos del cliente creado con la relación de empresa cargada
+  
+  <Expandable title="Objeto Cliente">
+    <ResponseField name="id_cliente" type="integer">
+      ID único del cliente recién creado
+    </ResponseField>
+    
+    <ResponseField name="documento" type="string">
+      Número de documento registrado
+    </ResponseField>
+    
+    <ResponseField name="tipo_doc" type="string">
+      Tipo de documento detectado o especificado
+    </ResponseField>
+    
+    <ResponseField name="datos" type="string">
+      Nombre o razón social
+    </ResponseField>
+    
+    <ResponseField name="foto_url" type="string">
+      URL de la foto subida (formato: /storage/clientes/cliente_timestamp.ext)
+    </ResponseField>
+    
+    <ResponseField name="empresa" type="object">
+      Información de la empresa asociada
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Respuesta Exitosa
+
+```json
+{
+  "success": true,
+  "message": "Cliente creado exitosamente",
+  "data": {
+    "id_cliente": 45,
+    "documento": "20612706702",
+    "tipo_doc": "6",
+    "datos": "CORPORACION XYZ S.A.C.",
+    "direccion": "Av. Los Pinos 123",
+    "direccion2": "Urb. Los Jardines",
+    "telefono": "01-4567890",
+    "telefono2": null,
+    "email": "contacto@corporacionxyz.com",
+    "foto_url": "/storage/clientes/cliente_1709645834.jpg",
+    "id_empresa": 1,
+    "ubigeo": "150101",
+    "departamento": "Lima",
+    "provincia": "Lima",
+    "distrito": "Lima",
+    "created_at": "2024-03-05T16:30:34.000000Z",
+    "updated_at": "2024-03-05T16:30:34.000000Z",
+    "empresa": {
+      "id_empresa": 1,
+      "comercial": "Santo Domingo",
+      "ruc": "20612706702"
+    }
+  }
+}
+```
+
+## Errores de Validación
+
+<ResponseField name="422" type="object">
+  Error de validación
+  ```json
+  {
+    "success": false,
+    "message": "Error de validación",
+    "errors": {
+      "documento": [
+        "Este documento ya está registrado para esta empresa"
+      ],
+      "email": [
+        "El email no es válido"
+      ],
+      "foto": [
+        "La imagen no debe exceder 2MB"
+      ]
+    }
+  }
+  ```
+</ResponseField>
+
+## Detección Automática de Tipo de Documento
+
+Si no se proporciona `tipo_doc`, el sistema lo detecta automáticamente:
+
+- **11 dígitos** → tipo_doc = '6' (RUC)
+- **8 dígitos** → tipo_doc = '1' (DNI)
+- **Otros** → tipo_doc = '4' (Documento extranjero u otros)
+
+## Almacenamiento de Imágenes
+
+Las fotos se almacenan en `storage/app/public/clientes/` con el formato:
+```
+cliente_{timestamp}.{extension}
+```
+
+Ejemplo: `cliente_1709645834.jpg`
+
+La URL retornada en `foto_url` es accesible públicamente mediante el enlace simbólico de Laravel Storage.
+
+## Códigos de Error
+
+<ResponseField name="422" type="object">
+  Error de validación (ver ejemplo arriba)
+</ResponseField>
+
+<ResponseField name="500" type="object">
+  Error interno del servidor
+  ```json
+  {
+    "success": false,
+    "message": "Error al crear cliente",
+    "error": "Mensaje de error específico"
+  }
+  ```
+</ResponseField>

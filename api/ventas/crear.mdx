@@ -1,0 +1,407 @@
+---
+title: "Crear Venta"
+api: "POST /api/ventas"
+description: "Crea una nueva venta (factura, boleta o nota de venta) con productos, gestión automática de stock y serie/numeración"
+---
+
+## Endpoint
+
+```
+POST /api/ventas
+```
+
+## Autenticación
+
+Requiere token de autenticación Bearer:
+
+```
+Authorization: Bearer {token}
+```
+
+## Permisos Requeridos
+
+- `ventas.create`
+
+## Descripción
+
+Crea una nueva venta con las siguientes funcionalidades:
+
+- Validación automática de tipo de documento según cliente (RUC=Factura, DNI/CE=Boleta)
+- Generación automática de número correlativo por serie
+- Creación automática de clientes si no existen
+- Descuento automático de stock de productos (configurable)
+- Registro de movimientos de stock
+- Soporte para productos libres (sin código)
+- Vinculación con cotizaciones y notas de venta
+- Gestión de cuotas para ventas a crédito
+- Carga de voucher de pago
+
+## Parámetros de Solicitud
+
+### Campos Principales
+
+<ParamField body="id_tido" type="integer" required>
+  ID del tipo de documento:
+  - `1` = Boleta de Venta
+  - `2` = Factura
+  - `6` = Nota de Venta
+  
+  Debe existir en `documentos_sunat` tabla.
+</ParamField>
+
+<ParamField body="fecha_emision" type="string" required>
+  Fecha de emisión en formato `YYYY-MM-DD`
+</ParamField>
+
+<ParamField body="serie" type="string" required>
+  Serie del comprobante (máx 4 caracteres). Ejemplos: `F001`, `B001`, `NV01`
+</ParamField>
+
+<ParamField body="numero" type="integer" required>
+  Número correlativo (se genera automáticamente si no se envía). El sistema usa el máximo entre:
+  - Última venta de la serie + 1
+  - Número base configurado en `documentos_empresas` + 1
+</ParamField>
+
+<ParamField body="subtotal" type="number" required>
+  Subtotal antes de IGV (mínimo 0)
+</ParamField>
+
+<ParamField body="igv" type="number" required>
+  Monto del IGV calculado (mínimo 0)
+</ParamField>
+
+<ParamField body="total" type="number" required>
+  Total de la venta incluyendo IGV (mínimo 0)
+</ParamField>
+
+<ParamField body="tipo_moneda" type="string" required>
+  Código de moneda: `PEN` (Soles) o `USD` (Dólares)
+</ParamField>
+
+### Campos de Cliente
+
+<ParamField body="id_cliente" type="integer">
+  ID del cliente existente. Si no se envía, se buscará o creará según documento.
+</ParamField>
+
+<ParamField body="cliente_documento" type="string">
+  Número de documento del cliente (máx 15 caracteres).
+  
+  **Validación importante:**
+  - Factura (id_tido=2) requiere RUC (11 dígitos)
+  - Boleta (id_tido=1) no permite RUC, usa DNI (8) o CE
+</ParamField>
+
+<ParamField body="cliente_datos" type="string">
+  Nombre o razón social (máx 250 caracteres)
+</ParamField>
+
+<ParamField body="cliente_direccion" type="string">
+  Dirección del cliente (máx 500 caracteres)
+</ParamField>
+
+### Campos de Pago
+
+<ParamField body="id_tipo_pago" type="integer">
+  Tipo de pago: `1` = Contado, `2` = Crédito
+</ParamField>
+
+<ParamField body="pago_id_tipo_pago" type="integer">
+  ID del método de pago (efectivo, tarjeta, transferencia, etc.)
+</ParamField>
+
+<ParamField body="pago_numero_operacion" type="string">
+  Número de operación o referencia del pago (máx 50 caracteres)
+</ParamField>
+
+<ParamField body="pago_banco" type="string">
+  Nombre del banco (máx 100 caracteres)
+</ParamField>
+
+<ParamField body="pago_voucher" type="file">
+  Imagen del voucher de pago. Formatos: jpeg, png, jpg, webp. Máximo 2MB.
+</ParamField>
+
+### Productos (Array Requerido)
+
+<ParamField body="productos" type="array" required>
+  Array de productos de la venta (mínimo 1 producto requerido)
+  
+  <Expandable title="Estructura de cada producto">
+    <ParamField body="productos.*.id_producto" type="integer">
+      ID del producto en catálogo. Requerido si no es producto libre.
+    </ParamField>
+    
+    <ParamField body="productos.*.descripcion_libre" type="string">
+      Descripción de producto libre (sin catálogo). Si se envía, el producto se crea/busca automáticamente con código `LIB-XXXX`.
+    </ParamField>
+    
+    <ParamField body="productos.*.cantidad" type="integer" required>
+      Cantidad vendida (mínimo 1)
+    </ParamField>
+    
+    <ParamField body="productos.*.precio_unitario" type="number" required>
+      Precio unitario con IGV incluido (mínimo 0)
+    </ParamField>
+    
+    <ParamField body="productos.*.subtotal" type="number" required>
+      Subtotal de la línea antes de IGV (mínimo 0)
+    </ParamField>
+    
+    <ParamField body="productos.*.igv" type="number" required>
+      IGV de la línea (mínimo 0)
+    </ParamField>
+    
+    <ParamField body="productos.*.total" type="number" required>
+      Total de la línea con IGV (mínimo 0)
+    </ParamField>
+    
+    <ParamField body="productos.*.descripcion" type="string">
+      Descripción del producto (snapshot). Si no se envía, se usa el nombre actual del producto.
+    </ParamField>
+    
+    <ParamField body="productos.*.codigo_producto" type="string">
+      Código del producto (snapshot). Si no se envía, se usa el código actual.
+    </ParamField>
+    
+    <ParamField body="productos.*.unidad_medida" type="string">
+      Código de unidad de medida SUNAT. Por defecto: `NIU` (Unidad)
+    </ParamField>
+    
+    <ParamField body="productos.*.tipo_afectacion_igv" type="string">
+      Código de afectación al IGV:
+      - `10` = Gravado - Operación Onerosa
+      - `20` = Exonerado - Operación Onerosa
+      
+      Por defecto: `10`
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Campos Opcionales Avanzados
+
+<ParamField body="afecta_stock" type="boolean">
+  Indica si la venta debe descontar stock. Por defecto: `true` (excepto para Notas de Venta que son `false`)
+</ParamField>
+
+<ParamField body="cotizacion_id" type="integer">
+  ID de la cotización de origen. Si se envía, la cotización se marca como "aprobada".
+</ParamField>
+
+<ParamField body="nota_venta_id" type="integer">
+  ID de la nota de venta de origen. Si se envía, la nota se marca como "vendida" (estado 3).
+</ParamField>
+
+<ParamField body="empresas_ids" type="array">
+  Array de IDs de empresas para ventas multi-empresa (tabla pivot `venta_empresa`)
+</ParamField>
+
+## Lógica de Negocio
+
+### Validación de Documentos
+
+1. **Factura (id_tido=2)**: Solo permite RUC de 11 dígitos. Rechaza DNI.
+2. **Boleta (id_tido=1)**: Permite DNI (8) o CE. Rechaza RUC de 11 dígitos.
+3. **Nota de Venta (id_tido=6)**: Sin restricciones.
+
+### Creación Automática de Clientes
+
+Si no se envía `id_cliente`:
+- Sistema busca cliente por documento en la empresa
+- Si no existe, lo crea automáticamente con:
+  - `tipo_doc`: `6` (RUC 11 dig), `1` (DNI 8 dig), `4` (CE otros)
+  - Si no hay documento ni nombre: usa "CLIENTES VARIOS" con documento `00000000`
+
+### Numeración Automática
+
+El sistema calcula el próximo número usando:
+
+```php
+$ultimaVenta = max(ventas.numero WHERE serie = {serie});
+$numeroBase = documentos_empresas.numero WHERE serie = {serie};
+$proximoNumero = max($ultimaVenta, $numeroBase) + 1;
+```
+
+Luego actualiza `documentos_empresas.numero` con el nuevo valor.
+
+### Gestión de Stock
+
+**Descuento automático** si `afecta_stock = true` (y no es producto libre):
+
+1. Decrementa `productos.cantidad`
+2. Actualiza `productos.ultima_salida = now()`
+3. Crea registro en `movimientos_stock`:
+   - `tipo_movimiento` = "salida"
+   - `tipo_documento` = "venta"
+   - Registra `stock_anterior` y `stock_nuevo`
+
+**Productos libres** (con `descripcion_libre`):
+- No descuentan stock
+- Se crean en catálogo con código `LIB-0001`, `LIB-0002`, etc.
+- Almacén por defecto: `1`
+
+## Respuesta Exitosa (201)
+
+<ResponseField name="success" type="boolean">
+  `true` si la venta se creó exitosamente
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  "Venta creada exitosamente"
+</ResponseField>
+
+<ResponseField name="venta" type="object">
+  Datos de la venta creada
+  
+  <Expandable title="Campos">
+    <ResponseField name="id_venta" type="integer">
+      ID de la venta creada
+    </ResponseField>
+    
+    <ResponseField name="numero_completo" type="string">
+      Número completo formateado (ej: "F001-000123")
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Ejemplo de Respuesta Exitosa
+
+```json
+{
+  "success": true,
+  "message": "Venta creada exitosamente",
+  "venta": {
+    "id_venta": 126,
+    "numero_completo": "F001-000349"
+  }
+}
+```
+
+## Errores
+
+### Error de Validación (422)
+
+```json
+{
+  "success": false,
+  "message": "Error de validación",
+  "errors": {
+    "productos": ["Debe agregar al menos un producto a la venta."],
+    "productos.0.cantidad": ["La cantidad debe ser mayor a 0."]
+  }
+}
+```
+
+### Error de Documento Inválido (422)
+
+**Factura con DNI:**
+
+```json
+{
+  "success": false,
+  "message": "Para FACTURA se requiere RUC (11 dígitos). No se puede emitir factura con DNI."
+}
+```
+
+**Boleta con RUC:**
+
+```json
+{
+  "success": false,
+  "message": "Para BOLETA use DNI u CE. Para RUC emita una Factura."
+}
+```
+
+### Error del Servidor (500)
+
+```json
+{
+  "success": false,
+  "message": "Error al crear la venta"
+}
+```
+
+## Ejemplo de Solicitud Completa
+
+```bash
+curl -X POST "https://facturacion.santodomingo.pe/api/ventas" \
+  -H "Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGc..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "id_tido": 2,
+    "fecha_emision": "2024-03-15",
+    "serie": "F001",
+    "numero": 350,
+    "subtotal": 847.46,
+    "igv": 152.54,
+    "total": 1000.00,
+    "tipo_moneda": "PEN",
+    "id_tipo_pago": 1,
+    "cliente_documento": "20612706702",
+    "cliente_datos": "SANTO DOMINGO SAC",
+    "cliente_direccion": "Av. Los Pinos 123",
+    "afecta_stock": true,
+    "productos": [
+      {
+        "id_producto": 45,
+        "cantidad": 10,
+        "precio_unitario": 100.00,
+        "subtotal": 847.46,
+        "igv": 152.54,
+        "total": 1000.00,
+        "unidad_medida": "NIU",
+        "tipo_afectacion_igv": "10"
+      }
+    ],
+    "pago_id_tipo_pago": 1,
+    "pago_numero_operacion": "OP-2024-0315-001",
+    "pago_banco": "BCP"
+  }'
+```
+
+## Ejemplo con Producto Libre
+
+```json
+{
+  "id_tido": 1,
+  "fecha_emision": "2024-03-15",
+  "serie": "B001",
+  "numero": 893,
+  "subtotal": 84.75,
+  "igv": 15.25,
+  "total": 100.00,
+  "tipo_moneda": "PEN",
+  "id_tipo_pago": 1,
+  "cliente_documento": "12345678",
+  "cliente_datos": "JUAN PEREZ LOPEZ",
+  "afecta_stock": false,
+  "productos": [
+    {
+      "descripcion_libre": "Servicio de consultoría técnica",
+      "cantidad": 1,
+      "precio_unitario": 100.00,
+      "subtotal": 84.75,
+      "igv": 15.25,
+      "total": 100.00,
+      "unidad_medida": "ZZ",
+      "tipo_afectacion_igv": "10"
+    }
+  ]
+}
+```
+
+## Transaccionalidad
+
+Toda la operación se ejecuta dentro de una transacción de base de datos (`DB::transaction`). Si cualquier paso falla, todos los cambios se revierten:
+
+- Creación de venta
+- Creación de productos_ventas
+- Descuento de stock
+- Registro de movimientos
+- Creación de pagos
+- Actualización de cotizaciones/notas
+
+## Código de Referencia
+
+Ver implementación en `app/Http/Controllers/VentasController.php:80` método `store()`
