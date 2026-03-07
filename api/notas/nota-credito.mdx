@@ -12,13 +12,13 @@ Las Notas de Crédito (tipo documento 07) se utilizan para anular o reducir el v
 
 ## Flujo de Trabajo
 
-1. **Crear nota de crédito**: `POST /api/nota-credito` - Genera el registro y XML firmado
-2. **Enviar a SUNAT**: `POST /api/nota-credito/{id}/enviar` - Envío sincrónico vía SOAP
-3. **Obtener CDR**: `GET /api/nota-credito/{id}/cdr` - Descarga la constancia de recepción
+1. **Crear nota de crédito**: `POST /api/notas-credito` - Genera el registro y XML firmado
+2. **Enviar a SUNAT**: `POST /api/notas-credito/{id}/enviar` - Envío sincrónico vía SOAP
+3. **Obtener CDR**: `GET /api/notas-credito/{id}/cdr` - Descarga la constancia de recepción
 
 Cuando una nota de crédito es aceptada por SUNAT, la venta original se marca automáticamente como anulada (`estado = 2`).
 
-## POST /api/nota-credito
+## POST /api/notas-credito
 
 Crea una nueva nota de crédito asociada a una venta existente.
 
@@ -29,7 +29,7 @@ Crea una nueva nota de crédito asociada a una venta existente.
 </ParamField>
 
 <ParamField body="motivo_id" type="integer" required>
-  ID del motivo de la nota de crédito. Obtener lista desde `GET /api/nota-credito/motivos`
+  ID del motivo de la nota de crédito. Obtener lista desde `GET /api/notas-credito/motivos`
 </ParamField>
 
 <ParamField body="descripcion_motivo" type="string">
@@ -205,7 +205,7 @@ Crea una nueva nota de crédito asociada a una venta existente.
 }
 ```
 
-## POST /api/nota-credito/{id}/enviar
+## POST /api/notas-credito/{id}/enviar
 
 Envía la nota de crédito generada a SUNAT para su aceptación.
 
@@ -283,7 +283,7 @@ Envía la nota de crédito generada a SUNAT para su aceptación.
 }
 ```
 
-## GET /api/nota-credito
+## GET /api/notas-credito
 
 Obtiene lista paginada de notas de crédito de la empresa.
 
@@ -297,7 +297,7 @@ Obtiene lista paginada de notas de crédito de la empresa.
 
 Objeto de paginación Laravel con 15 items por página.
 
-## GET /api/nota-credito/{id}
+## GET /api/notas-credito/{id}
 
 Obtiene detalle completo de una nota de crédito específica.
 
@@ -307,7 +307,7 @@ Obtiene detalle completo de una nota de crédito específica.
   ID de la nota de crédito
 </ParamField>
 
-## GET /api/nota-credito/{id}/cdr
+## GET /api/notas-credito/{id}/cdr
 
 Descarga el archivo CDR (Constancia de Recepción) en formato ZIP.
 
@@ -321,7 +321,7 @@ Descarga el archivo CDR (Constancia de Recepción) en formato ZIP.
 
 Archivo ZIP para descarga directa.
 
-## GET /api/nota-credito/xml/{nombre}
+## GET /api/notas-credito/xml/{nombre}
 
 Descarga el archivo XML de la nota de crédito.
 
@@ -335,7 +335,7 @@ Descarga el archivo XML de la nota de crédito.
 
 Archivo XML para visualización en navegador.
 
-## GET /api/nota-credito/buscar-venta
+## GET /api/notas-credito/buscar-venta
 
 Busca una venta por serie y número para crear una nota de crédito.
 
@@ -353,7 +353,7 @@ Busca una venta por serie y número para crear una nota de crédito.
 
 Objeto de venta con cliente y productos relacionados.
 
-## GET /api/nota-credito/motivos
+## GET /api/notas-credito/motivos
 
 Obtiene la lista de motivos disponibles para notas de crédito.
 
@@ -436,4 +436,4 @@ Esto permite configurar un número base desde la UI de administración.
 | 2324 | Documento afectado no existe | Verificar que la factura/boleta esté aceptada por SUNAT |
 | 2800 | Serie no autorizada | Verificar configuración de series en SUNAT |
 | 1033 | Certificado inválido | Renovar certificado digital PEM |
-| 422 | XML no generado | Llamar primero a `POST /api/nota-credito` |
+| 422 | XML no generado | Llamar primero a `POST /api/notas-credito` |

@@ -19,13 +19,13 @@ El sistema genera automáticamente la serie según el documento afectado:
 
 ## Flujo de Trabajo
 
-1. **Crear nota de débito**: `POST /api/nota-debito` - Genera el registro y XML firmado
-2. **Enviar a SUNAT**: `POST /api/nota-debito/{id}/enviar` - Envío sincrónico vía SOAP
-3. **Obtener CDR**: `GET /api/nota-debito/{id}/cdr` - Descarga la constancia de recepción
+1. **Crear nota de débito**: `POST /api/notas-debito` - Genera el registro y XML firmado
+2. **Enviar a SUNAT**: `POST /api/notas-debito/{id}/enviar` - Envío sincrónico vía SOAP
+3. **Obtener CDR**: `GET /api/notas-debito/{id}/cdr` - Descarga la constancia de recepción
 
 A diferencia de las notas de crédito, las notas de débito NO anulan la venta original. Simplemente registran un cargo adicional.
 
-## POST /api/nota-debito
+## POST /api/notas-debito
 
 Crea una nueva nota de débito asociada a una venta existente.
 
@@ -36,7 +36,7 @@ Crea una nueva nota de débito asociada a una venta existente.
 </ParamField>
 
 <ParamField body="motivo_id" type="integer" required>
-  ID del motivo de la nota de débito. Obtener lista desde `GET /api/nota-debito/motivos`
+  ID del motivo de la nota de débito. Obtener lista desde `GET /api/notas-debito/motivos`
 </ParamField>
 
 <ParamField body="monto_total" type="decimal" required>
@@ -223,7 +223,7 @@ Crea una nueva nota de débito asociada a una venta existente.
 }
 ```
 
-## POST /api/nota-debito/{id}/enviar
+## POST /api/notas-debito/{id}/enviar
 
 Envía la nota de débito generada a SUNAT para su aceptación.
 
@@ -295,7 +295,7 @@ Envía la nota de débito generada a SUNAT para su aceptación.
 }
 ```
 
-## GET /api/nota-debito
+## GET /api/notas-debito
 
 Obtiene lista paginada de notas de débito de la empresa.
 
@@ -309,7 +309,7 @@ Obtiene lista paginada de notas de débito de la empresa.
 
 Objeto de paginación Laravel con 15 items por página.
 
-## GET /api/nota-debito/{id}
+## GET /api/notas-debito/{id}
 
 Obtiene detalle completo de una nota de débito específica.
 
@@ -319,7 +319,7 @@ Obtiene detalle completo de una nota de débito específica.
   ID de la nota de débito
 </ParamField>
 
-## GET /api/nota-debito/motivos
+## GET /api/notas-debito/motivos
 
 Obtiene la lista de motivos disponibles para notas de débito.
 
@@ -418,5 +418,5 @@ Ver `SunatService::buildSaleDetailsFromVenta()` (línea 1001).
 | 2324 | Documento afectado no existe | Verificar que la factura/boleta esté aceptada por SUNAT |
 | 2800 | Serie no autorizada | Verificar configuración de series en SUNAT |
 | 1033 | Certificado inválido | Renovar certificado digital PEM |
-| 422 | XML no generado | Llamar primero a `POST /api/nota-debito` |
+| 422 | XML no generado | Llamar primero a `POST /api/notas-debito` |
 | 422 | monto_total requerido | El monto debe ser mayor a 0.01 |

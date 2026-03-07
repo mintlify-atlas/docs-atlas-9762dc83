@@ -20,10 +20,10 @@ El sistema genera automáticamente la serie **V001** para guías de transportist
   Las guías de transportista usan el mismo flujo **asíncrono** que las guías de remitente.
 </Warning>
 
-1. **Crear guía**: `POST /api/guia-remision-transportista` - Genera el registro y XML firmado
-2. **Enviar a SUNAT GRE**: `POST /api/guia-remision-transportista/{id}/enviar` - Envío asíncrono, devuelve **ticket**
-3. **Consultar ticket**: `POST /api/guia-remision-transportista/{id}/consultar-ticket` - Verifica estado y descarga CDR
-4. **Obtener CDR**: `GET /api/guia-remision-transportista/{id}/cdr` - Descarga la constancia
+1. **Crear guía**: `POST /api/guias-remision-transportista` - Genera el registro y XML firmado
+2. **Enviar a SUNAT GRE**: `POST /api/guias-remision-transportista/{id}/enviar` - Envío asíncrono, devuelve **ticket**
+3. **Consultar ticket**: `POST /api/guias-remision-transportista/{id}/ticket` - Verifica estado y descarga CDR
+4. **Obtener CDR**: `GET /api/guias-remision-transportista/{id}/cdr` - Descarga la constancia
 
 ## Diferencias con Guía de Remitente
 
@@ -37,7 +37,7 @@ El sistema genera automáticamente la serie **V001** para guías de transportist
 | Conductor | Opcional si M1/L | Siempre requerido |
 | Vehículo | Opcional si M1/L | Siempre requerido |
 
-## POST /api/guia-remision-transportista
+## POST /api/guias-remision-transportista
 
 Crea una nueva guía de remisión de transportista.
 
@@ -375,7 +375,7 @@ Ver `SunatService::generarGuiaRemisionTransportistaXml()` (línea 668).
 }
 ```
 
-## POST /api/guia-remision-transportista/{id}/enviar
+## POST /api/guias-remision-transportista/{id}/enviar
 
 Envía la guía de transportista a SUNAT GRE. Devuelve un **ticket** para consulta posterior.
 
@@ -399,7 +399,7 @@ Idéntico al de guías de remitente (ver página de Guía Remitente). Usa los mi
 }
 ```
 
-## POST /api/guia-remision-transportista/{id}/consultar-ticket
+## POST /api/guias-remision-transportista/{id}/ticket
 
 Consulta el estado de procesamiento en SUNAT usando el ticket.
 
@@ -440,7 +440,7 @@ Idéntico al de guías de remitente. Usa el mismo endpoint de consulta de GRE.
 }
 ```
 
-## GET /api/guia-remision-transportista
+## GET /api/guias-remision-transportista
 
 Obtiene lista paginada de guías de transportista (solo serie V001).
 
@@ -454,19 +454,19 @@ Obtiene lista paginada de guías de transportista (solo serie V001).
 
 Objeto de paginación Laravel con 15 items por página.
 
-## GET /api/guia-remision-transportista/{id}
+## GET /api/guias-remision-transportista/{id}
 
 Obtiene detalle completo de una guía de transportista específica.
 
-## GET /api/guia-remision-transportista/{id}/cdr
+## GET /api/guias-remision-transportista/{id}/cdr
 
 Descarga el archivo CDR (Constancia de Recepción) en formato ZIP.
 
-## GET /api/guia-remision-transportista/xml/{nombre}
+## GET /api/guias-remision-transportista/xml/{nombre}
 
 Descarga el archivo XML de la guía.
 
-## GET /api/guia-remision-transportista/proximo-numero
+## GET /api/guias-remision-transportista/proximo-numero
 
 Obtiene el próximo número correlativo para serie V001.
 
@@ -480,7 +480,7 @@ Obtiene el próximo número correlativo para serie V001.
 }
 ```
 
-## GET /api/guia-remision-transportista/motivos
+## GET /api/guias-remision-transportista/motivos
 
 Obtiene la lista de motivos de traslado disponibles (misma lista que guías de remitente).
 
@@ -549,7 +549,7 @@ SUNAT valida que:
 
 ```javascript
 // 1. Crear guía de transportista
-const response = await fetch('/api/guia-remision-transportista', {
+const response = await fetch('/api/guias-remision-transportista', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -584,7 +584,7 @@ const { data } = await response.json();
 const guiaId = data.id;
 
 // 2. Enviar a SUNAT
-const envioResp = await fetch(`/api/guia-remision-transportista/${guiaId}/enviar`, {
+const envioResp = await fetch(`/api/guias-remision-transportista/${guiaId}/enviar`, {
   method: 'POST'
 });
 const { ticket } = await envioResp.json();
@@ -592,7 +592,7 @@ const { ticket } = await envioResp.json();
 // 3. Consultar ticket cada 3 segundos
 const checkStatus = async () => {
   const statusResp = await fetch(
-    `/api/guia-remision-transportista/${guiaId}/consultar-ticket`,
+    `/api/guias-remision-transportista/${guiaId}/ticket`,
     { method: 'POST' }
   );
   const status = await statusResp.json();

@@ -20,10 +20,10 @@ El sistema genera automáticamente la serie **T001** para guías de remitente.
   Las guías de remisión usan un flujo **asíncrono** diferente al de facturas/boletas.
 </Warning>
 
-1. **Crear guía**: `POST /api/guia-remision` - Genera el registro y XML firmado
-2. **Enviar a SUNAT GRE**: `POST /api/guia-remision/{id}/enviar` - Envío asíncrono vía REST, devuelve **ticket**
-3. **Consultar ticket**: `POST /api/guia-remision/{id}/consultar-ticket` - Verifica estado y descarga CDR
-4. **Obtener CDR**: `GET /api/guia-remision/{id}/cdr` - Descarga la constancia cuando esté disponible
+1. **Crear guía**: `POST /api/guias-remision` - Genera el registro y XML firmado
+2. **Enviar a SUNAT GRE**: `POST /api/guias-remision/{id}/enviar` - Envío asíncrono vía REST, devuelve **ticket**
+3. **Consultar ticket**: `POST /api/guias-remision/{id}/ticket` - Verifica estado y descarga CDR
+4. **Obtener CDR**: `GET /api/guias-remision/{id}/cdr` - Descarga la constancia cuando esté disponible
 
 ### Diferencia con Facturas/Boletas
 
@@ -35,7 +35,7 @@ El sistema genera automáticamente la serie **T001** para guías de remitente.
 | Respuesta inmediata | CDR | Ticket |
 | Consulta posterior | No necesaria | Obligatoria |
 
-## POST /api/guia-remision
+## POST /api/guias-remision
 
 Crea una nueva guía de remisión.
 
@@ -404,7 +404,7 @@ Crea una nueva guía de remisión.
 }
 ```
 
-## POST /api/guia-remision/{id}/enviar
+## POST /api/guias-remision/{id}/enviar
 
 Envía la guía de remisión a SUNAT GRE. Devuelve un **ticket** para consulta posterior.
 
@@ -494,7 +494,7 @@ Ver `SunatService::enviarGuiaRemision()` (línea 766).
 }
 ```
 
-## POST /api/guia-remision/{id}/consultar-ticket
+## POST /api/guias-remision/{id}/ticket
 
 Consulta el estado de procesamiento en SUNAT usando el ticket obtenido al enviar.
 
@@ -569,12 +569,12 @@ Ver `SunatService::consultarTicketGuia()` (línea 844).
 
 ```javascript
 // 1. Enviar guía
-const envio = await fetch('/api/guia-remision/87/enviar', { method: 'POST' });
+const envio = await fetch('/api/guias-remision/87/enviar', { method: 'POST' });
 const { ticket } = await envio.json();
 
 // 2. Consultar ticket cada 3 segundos hasta obtener respuesta definitiva
 const consultar = async () => {
-  const response = await fetch('/api/guia-remision/87/consultar-ticket', { method: 'POST' });
+  const response = await fetch('/api/guias-remision/87/ticket', { method: 'POST' });
   const data = await response.json();
   
   if (data.en_proceso) {
@@ -593,7 +593,7 @@ const consultar = async () => {
 setTimeout(consultar, 5000);
 ```
 
-## GET /api/guia-remision
+## GET /api/guias-remision
 
 Obtiene lista paginada de guías de remisión.
 
@@ -607,19 +607,19 @@ Obtiene lista paginada de guías de remisión.
 
 Objeto de paginación Laravel con 15 items por página.
 
-## GET /api/guia-remision/{id}
+## GET /api/guias-remision/{id}
 
 Obtiene detalle completo de una guía específica.
 
-## GET /api/guia-remision/{id}/cdr
+## GET /api/guias-remision/{id}/cdr
 
 Descarga el archivo CDR (Constancia de Recepción) en formato ZIP.
 
-## GET /api/guia-remision/xml/{nombre}
+## GET /api/guias-remision/xml/{nombre}
 
 Descarga el archivo XML de la guía.
 
-## GET /api/guia-remision/proximo-numero
+## GET /api/guias-remision/proximo-numero
 
 Obtiene el próximo número correlativo para serie T001.
 
@@ -633,7 +633,7 @@ Obtiene el próximo número correlativo para serie T001.
 }
 ```
 
-## GET /api/guia-remision/motivos
+## GET /api/guias-remision/motivos
 
 Obtiene la lista de motivos de traslado disponibles.
 
@@ -656,11 +656,11 @@ Obtiene la lista de motivos de traslado disponibles.
 ]
 ```
 
-## GET /api/guia-remision/empresa-activa
+## GET /api/guias-remision/empresa-activa
 
 Obtiene datos de la empresa actual (útil para prellenar dirección de partida).
 
-## GET /api/guia-remision/ubigeos
+## GET /api/guias-remision/ubigeos
 
 Busca ubigeos INEI.
 
@@ -734,4 +734,4 @@ SUNAT puede tardar entre **5 segundos y 2 minutos** en procesar una guía. El fr
 | 4000 | Error en OAuth | Verificar client_id y client_secret |
 | 2324 | Datos de transporte incompletos | Verificar conductor/vehículo según modalidad |
 | 98 | En proceso | Normal, seguir consultando el ticket |
-| 422 | XML no generado | Llamar primero a `POST /api/guia-remision` |
+| 422 | XML no generado | Llamar primero a `POST /api/guias-remision` |

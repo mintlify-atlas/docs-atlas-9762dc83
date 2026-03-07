@@ -470,7 +470,7 @@ Existen dos formas de anular comprobantes electrónicos en Perú, según la norm
     // Frontend
     const consultarTicket = async (ticket) => {
         const res = await fetch(
-            baseUrl(`/api/sunat/consultar-ticket?ticket=${ticket}`),
+            baseUrl(`/api/sunat/ticket?ticket=${ticket}`),
             { headers: getAuthHeaders() }
         );
         const data = await res.json();
@@ -736,7 +736,7 @@ $ventasAnuladas = DB::table('ventas_anuladas as va')
 POST   /api/ventas/{id}/anular                    // Anular venta
 GET    /api/ventas/anuladas                       // Listar anuladas
 POST   /api/sunat/comunicacion-baja               // Enviar comunicación
-GET    /api/sunat/consultar-ticket                // Consultar estado
+GET    /api/sunat/ticket                // Consultar estado
 GET    /api/ventas/anuladas/export/excel          // Exportar reporte
 ```
 
